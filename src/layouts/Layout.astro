@@ -116,6 +116,16 @@ const accent = user?.accentColor;
     color: white;
   }
 
+  .ctx-menu[hidden] {
+    display: none;
+  }
+
+  .ctx-menu-sub > .ctx-menu-item::after {
+    content: "›";
+    float: right;
+    margin-left: 16px;
+  }
+
   .ctx-menu-sep {
     height: 1px;
     margin: 4px 6px;
