@@ -1,6 +1,6 @@
 import mime from "mime";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9,10 +9,28 @@ import { pipeline } from "node:stream/promises";
 // compose `environment:` block takes effect - import.meta.env is inlined at build time
 export const ROOT_DIR = resolve(process.env.ROOT_DIR || "./files");
 export const THUMBS_DIR = resolve(process.env.THUMBS_DIR || "./.thumbs");
-// nested inside ROOT_DIR (not a sibling like THUMBS_DIR) so trashing an entry is an atomic
-// same-filesystem rename() rather than a copy+delete - and it's invisible in listings for
-// free, since listDir already skips dot-prefixed entries. See src/lib/auditLog.ts.
-export const TRASH_DIR = join(ROOT_DIR, ".trash");
+
+// OS bookkeeping dirs that show up at the root of a drive linked/mounted into ROOT_DIR
+// (e.g. files/G -> G:\) - not dot-prefixed, so listDir hides them explicitly
+const HIDDEN_NAMES = new Set(["$RECYCLE.BIN", "System Volume Information"]);
+
+// ROOT_DIR can span several drives (junctions/symlinks/bind mounts like files/G -> G:\), and
+// trashing an entry has to stay an atomic same-filesystem rename() rather than a copy+delete -
+// so each drive gets its own `.trash`, at the topmost dir (within ROOT_DIR) that's on the same
+// filesystem as the entry. lstat (not stat) for the entry itself so trashing a drive's link
+// moves just the link into ROOT_DIR's own trash. Returned ROOT_DIR-relative ("" for ROOT_DIR
+// itself) since that's what the audit log stores. Dot-prefixed, so invisible in listings for free.
+export const trashRootFor = async (absPath: string): Promise<string> => {
+  const { dev } = await lstat(absPath);
+  const segs = absToRootRel(absPath).split("/").filter(seg => seg.length > 0);
+  for (let i = 0; i < segs.length; i++) {
+    if ((await stat(join(ROOT_DIR, ...segs.slice(0, i)))).dev === dev) return segs.slice(0, i).join("/");
+  }
+  return segs.slice(0, -1).join("/");
+};
+
+export const trashDirFor = (trashRoot: string): string =>
+  join(ROOT_DIR, ...trashRoot.split("/").filter(seg => seg.length > 0), ".trash");
 
 export class InvalidPathError extends Error {}
 export class EntryExistsError extends Error {}
@@ -25,7 +43,8 @@ export const resolveInDir = (root: string, relPath: string): string => {
   // .trash is reserved for src/lib/auditLog.ts - without this a member could bypass
   // admin-only restore/purge by addressing trashed entries directly through the normal
   // file API (e.g. PATCH /api/entry with path=".trash/<id>")
-  if (segs[0] === ".trash") throw new InvalidPathError(`path is reserved: ${relPath}`);
+  // (any segment, not just the first - every drive linked into ROOT_DIR has its own, see trashRootFor)
+  if (segs.includes(".trash")) throw new InvalidPathError(`path is reserved: ${relPath}`);
 
   const full = resolve(join(root, ...segs));
   if (full !== root && !full.startsWith(root + sep)) throw new InvalidPathError(`path escapes root: ${relPath}`);
@@ -79,10 +98,13 @@ export const listDir = async (root: string, relPath: string): Promise<TDirListin
   const dirs: string[] = [];
   const fileNames: string[] = [];
   for (const entry of entries) {
-    if (entry.name.startsWith(".")) continue; // skip hidden entries (.thumbs, .DS_Store, ...)
+    if (entry.name.startsWith(".") || HIDDEN_NAMES.has(entry.name)) continue; // skip hidden entries (.thumbs, .DS_Store, ...)
 
-    if (entry.isDirectory()) dirs.push(entry.name);
-    else if (entry.isFile()) fileNames.push(entry.name);
+    // follow symlinks/junctions (e.g. a drive linked in as files/G -> G:\) to whatever they
+    // point at - broken links are skipped
+    const target = entry.isSymbolicLink() ? await stat(join(dirPath, entry.name)).catch(() => null) : entry;
+    if (target?.isDirectory()) dirs.push(entry.name);
+    else if (target?.isFile()) fileNames.push(entry.name);
   }
 
   const files = await Promise.all(
@@ -121,7 +143,20 @@ export const moveEntry = async (root: string, fromRelPath: string, toRelPath: st
     .catch(() => false);
   if (destExists) throw new EntryExistsError(`"${toRelPath}" already exists`);
 
-  await rename(fromPath, toPath);
+  try {
+    await rename(fromPath, toPath);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
+    // moving between two drives linked into ROOT_DIR - rename() can't cross filesystems, so
+    // copy then delete the source, cleaning up a partial copy if that fails partway through
+    try {
+      await cp(fromPath, toPath, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+    } catch (copyErr) {
+      await rm(toPath, { recursive: true, force: true }).catch(() => {});
+      throw copyErr;
+    }
+    await rm(fromPath, { recursive: true, force: true });
+  }
 };
 
 // picks a name that doesn't collide with anything already in dirPath, appending " (2)",

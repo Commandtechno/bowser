@@ -14,6 +14,13 @@ export default defineConfig({
     mode: "standalone"
   }),
   vite: {
+    server: {
+      watch: {
+        // the served files aren't source - and ROOT_DIR may link in whole drives (see
+        // src/lib/media.ts), which the watcher would crawl and crash on (System Volume Information)
+        ignored: ["**/files/**", "**/.thumbs/**"]
+      }
+    },
     ssr: {
       // native modules can't be bundled by vite
       external: ["@libsql/client", "libsql", "@node-rs/argon2"]

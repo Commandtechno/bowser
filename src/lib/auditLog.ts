@@ -9,7 +9,16 @@ import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { db } from "./db";
 import { auditLog, users, type TAuditAction } from "./db/schema";
-import { homeRelative, InvalidPathError, moveEntry, ROOT_DIR, resolveInDir, TRASH_DIR, uniqueName } from "./media";
+import {
+  homeRelative,
+  InvalidPathError,
+  moveEntry,
+  ROOT_DIR,
+  resolveInDir,
+  trashDirFor,
+  trashRootFor,
+  uniqueName
+} from "./media";
 import { nowS } from "./time";
 
 const undoneByUser = alias(users, "undone_by_user");
@@ -33,7 +42,9 @@ const auditLogQuery = () =>
 
 export type TAuditLogRow = Awaited<ReturnType<typeof auditLogQuery>>[number];
 
-export type TDeleteDetail = { trashId: string; isDir: boolean; size: number | null };
+// trashRoot: which drive's .trash the entry went to (see trashRootFor) - absent on rows
+// from before ROOT_DIR could span drives, which all used ROOT_DIR's own
+export type TDeleteDetail = { trashId: string; trashRoot?: string; isDir: boolean; size: number | null };
 type TMoveDetail = { from: string; to: string };
 type TRestoreDetail = { trashId: string; fromLogId: number; restoredPath: string };
 type TPurgeDetail = { trashId: string; fromLogId: number };
@@ -126,7 +137,7 @@ export const logMove = (userId: number, from: string, to: string): Promise<numbe
 
 // ---- trash: soft-delete / restore / purge ----
 
-// moves `path` into TRASH_DIR under a fresh uuid and logs a `delete` row - used both by
+// moves `path` into its drive's trash dir under a fresh uuid and logs a `delete` row - used both by
 // DELETE /api/entry and as the inverse of create_folder/upload/restore during a revert
 export const softDelete = async (userId: number, path: string): Promise<number> => {
   const targetPath = resolveInDir(ROOT_DIR, path);
@@ -135,11 +146,18 @@ export const softDelete = async (userId: number, path: string): Promise<number> 
   const st = await stat(targetPath);
   const isDir = st.isDirectory();
   const trashId = randomUUID();
+  const trashRoot = await trashRootFor(targetPath);
+  const trashDir = trashDirFor(trashRoot);
 
-  await mkdir(TRASH_DIR, { recursive: true });
-  await rename(targetPath, join(TRASH_DIR, trashId));
+  await mkdir(trashDir, { recursive: true });
+  await rename(targetPath, join(trashDir, trashId));
 
-  return insert(userId, "delete", path, { trashId, isDir, size: isDir ? null : st.size } satisfies TDeleteDetail);
+  return insert(userId, "delete", path, {
+    trashId,
+    trashRoot,
+    isDir,
+    size: isDir ? null : st.size
+  } satisfies TDeleteDetail);
 };
 
 // restores a specific `delete` log entry back to (as close as possible to) its original path -
@@ -151,7 +169,7 @@ export const restoreFromTrash = async (userId: number, logId: number): Promise<{
   if (row.undoneAt) throw new NotRevertibleError("already restored");
   if (row.purgedAt) throw new NotRevertibleError("permanently deleted, cannot be restored");
 
-  const { trashId } = detailOf<TDeleteDetail>(row);
+  const { trashId, trashRoot = "" } = detailOf<TDeleteDetail>(row);
   const parentRel = parentOf(row.path);
   const parentAbs = resolveInDir(ROOT_DIR, parentRel);
   await mkdir(parentAbs, { recursive: true });
@@ -159,7 +177,7 @@ export const restoreFromTrash = async (userId: number, logId: number): Promise<{
   const name = await uniqueName(parentAbs, basename(row.path));
   const restoredPath = parentRel ? `${parentRel}/${name}` : name;
 
-  await rename(join(TRASH_DIR, trashId), join(parentAbs, name));
+  await rename(join(trashDirFor(trashRoot), trashId), join(parentAbs, name));
   await markUndone(logId, userId);
   const newLogId = await insert(userId, "restore", restoredPath, {
     trashId,
@@ -177,8 +195,8 @@ export const purgeTrashEntry = async (userId: number, logId: number): Promise<nu
   if (row.undoneAt) throw new NotRevertibleError("already restored");
   if (row.purgedAt) throw new NotRevertibleError("already purged");
 
-  const { trashId } = detailOf<TDeleteDetail>(row);
-  await rm(join(TRASH_DIR, trashId), { recursive: true, force: true });
+  const { trashId, trashRoot = "" } = detailOf<TDeleteDetail>(row);
+  await rm(join(trashDirFor(trashRoot), trashId), { recursive: true, force: true });
   await markPurged(logId, userId);
   return insert(userId, "purge", row.path, { trashId, fromLogId: logId } satisfies TPurgeDetail);
 };
