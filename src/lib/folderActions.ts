@@ -9,7 +9,8 @@ import { downloadFolder, supportsFolderDownload } from "./downloadFolder";
 import { errorMessage } from "./http";
 import { getCurrentPath, updatePath } from "./path";
 import type { TFileEntry } from "./media";
-import { showToast } from "./toast";
+import type { TTaildropTarget } from "./taildrop";
+import { showProgressToast, showToast } from "./toast";
 
 const joinPath = (base: string[], relPath: string): string => [...base, ...relPath.split("/").filter(Boolean)].join("/");
 
@@ -194,6 +195,57 @@ export const folderContextMenuItems = (dirPath: string[]): TContextMenuItem[] =>
   return items;
 };
 
+type TTaildropProgress = { sent?: number; size?: number; done?: boolean; error?: string };
+
+export const sendWithTailscale = async (currentPath: string[], file: TFileEntry, target: TTaildropTarget): Promise<void> => {
+  const progress = showProgressToast(`sending "${file.name}" to ${target.name}`);
+  try {
+    const res = await fetch("/api/taildrop", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: [...currentPath, file.name].join("/"), target: target.ip })
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      showToast(body.error ?? "failed to send", "error");
+      return;
+    }
+
+    // ndjson: chunks can end mid-line, so hold the trailing partial line until the next one
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let buffered = "";
+    let last: TTaildropProgress = {};
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      const lines = (buffered + chunk.value).split("\n");
+      buffered = lines.pop()!;
+      for (const line of lines) last = JSON.parse(line);
+      if (last.size) progress.update(last.sent! / last.size);
+    }
+
+    if (last.done) showToast(`sent "${file.name}" to ${target.name}`, "success");
+    else showToast(last.error ?? "failed to send", "error");
+  } catch {
+    showToast("network error", "error");
+  } finally {
+    progress.dismiss();
+  }
+};
+
+const taildropTargetItems = async (currentPath: string[], file: TFileEntry): Promise<TContextMenuItem[]> => {
+  const res = await fetch("/api/taildrop").catch(() => null);
+  if (!res?.ok) return [{ type: "action", label: "tailscale unavailable", disabled: true, onClick: () => {} }];
+
+  const { targets } = (await res.json()) as { targets: TTaildropTarget[] };
+  if (targets.length === 0) return [{ type: "action", label: "no devices found", disabled: true, onClick: () => {} }];
+  return targets.map(target => ({
+    type: "action",
+    label: target.name,
+    title: target.note || target.ip,
+    disabled: target.offline,
+    onClick: () => void sendWithTailscale(currentPath, file, target)
+  }));
+};
+
 export const fileContextMenuItems = (currentPath: string[], file: TFileEntry): TContextMenuItem[] => {
   const source: TMoveSource = { currentPath, name: file.name, isDir: false };
 
@@ -203,6 +255,7 @@ export const fileContextMenuItems = (currentPath: string[], file: TFileEntry): T
   if (!canWriteClient()) return items;
 
   items.push(
+    { type: "submenu", label: "send with tailscale", loadItems: () => taildropTargetItems(currentPath, file) },
     { type: "separator" },
     { type: "action", label: "rename…", onClick: () => void renameEntryInteractive(currentPath, file.name, false) },
     { type: "action", label: "move…", onClick: () => openMoveDialog(source) },

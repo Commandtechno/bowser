@@ -10,7 +10,7 @@ const ensureContainer = (): HTMLDivElement => {
   return container;
 };
 
-export const showToast = (message: string, kind: "info" | "success" | "error" = "info"): void => {
+const addToast = (message: string, kind: "info" | "success" | "error") => {
   const root = ensureContainer();
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
@@ -18,8 +18,24 @@ export const showToast = (message: string, kind: "info" | "success" | "error" = 
   root.appendChild(el);
 
   requestAnimationFrame(() => el.classList.add("show"));
-  setTimeout(() => {
+  const dismiss = () => {
     el.classList.remove("show");
     setTimeout(() => el.remove(), 200);
-  }, 3500);
+  };
+  return { el, dismiss };
+};
+
+export const showToast = (message: string, kind: "info" | "success" | "error" = "info"): void => {
+  setTimeout(addToast(message, kind).dismiss, 3500);
+};
+
+// stays up until dismissed, with the same progress bar UploadPanel.astro draws (and styles globally)
+export const showProgressToast = (message: string) => {
+  const { el, dismiss } = addToast(message, "info");
+  const bar = el.appendChild(document.createElement("div"));
+  bar.className = "upload-bar small";
+  const fill = bar.appendChild(document.createElement("div"));
+  fill.className = "upload-bar-fill";
+  fill.style.width = "0%";
+  return { update: (fraction: number) => (fill.style.width = `${Math.round(fraction * 100)}%`), dismiss };
 };
