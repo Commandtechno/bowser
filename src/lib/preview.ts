@@ -1,3 +1,4 @@
+import sharp, { type Sharp } from "sharp";
 import { runCapture } from "./exec";
 import { exiftoolCapture } from "./exiftool";
 
@@ -12,6 +13,33 @@ export const extractRawPreview = async (path: string): Promise<Buffer> => {
   }
 
   throw new Error(`no embedded preview found in ${path}`);
+};
+
+// EXIF orientation (1-8) -> the rotation + mirror sharp needs to display it upright.
+// sharp mirrors before it rotates, so the transposed cases (5/7) are a mirror then a quarter turn
+const ORIENTATIONS: Record<number, { angle: number; flop: boolean }> = {
+  2: { angle: 0, flop: true },
+  3: { angle: 180, flop: false },
+  4: { angle: 180, flop: true },
+  5: { angle: 270, flop: true },
+  6: { angle: 90, flop: false },
+  7: { angle: 90, flop: true },
+  8: { angle: 270, flop: false }
+};
+
+// the embedded preview is stored sensor-side-up with no Orientation tag of its own - the
+// camera records the rotation on the raw file itself - so it has to be read from there and
+// applied by hand, or portrait shots come out sideways
+export const openRawPreview = async (path: string): Promise<Sharp> => {
+  const [buf, orientationOut] = await Promise.all([
+    extractRawPreview(path),
+    exiftoolCapture(["-n", "-s3", "-Orientation", path])
+  ]);
+
+  const image = sharp(buf);
+  const op = ORIENTATIONS[parseInt(orientationOut.toString(), 10)];
+  if (!op) return image;
+  return image.rotate(op.angle).flop(op.flop);
 };
 
 export const extractVideoFrame = async (path: string): Promise<Buffer> => {

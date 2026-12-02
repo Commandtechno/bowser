@@ -2,9 +2,8 @@
 // side-panel preview (PreviewPanel.astro) - keeps both in sync on how each media kind
 // is actually viewed vs downloaded
 
+import type { TFileEntry } from "./media";
 import { classifyMedia, type MediaKind } from "./mediaKind";
-
-export type TFileEntry = { name: string; size: number; mtime: number };
 
 export type TMediaUrls = {
   key: string;
@@ -12,7 +11,6 @@ export type TMediaUrls = {
   fileUrl: string;
   thumbUrl: string;
   viewUrl: string;
-  isRaw: boolean;
   isCode: boolean;
   isPdf: boolean;
   // kinds that can't be viewed as the file itself (raw sensor data, code, pdf) - the
@@ -37,5 +35,5 @@ export const getMediaUrls = (currentPath: string[], file: TFileEntry): TMediaUrl
         ? `/pdf?path=${encodeURIComponent(key)}`
         : fileUrl;
 
-  return { key, kind, fileUrl, thumbUrl, viewUrl, isRaw, isCode, isPdf, indirect: isRaw || isCode || isPdf };
+  return { key, kind, fileUrl, thumbUrl, viewUrl, isCode, isPdf, indirect: isRaw || isCode || isPdf };
 };

@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { absToRootRel, resolveInDir, THUMBS_DIR } from "./media";
 import { classifyMedia, type MediaKind } from "./mediaKind";
-import { extractAudioCover, extractPdfPage, extractRawPreview, extractVideoFrame } from "./preview";
+import { extractAudioCover, extractPdfPage, extractVideoFrame, openRawPreview } from "./preview";
 
 const THUMB_SIZE = 300;
 
@@ -104,14 +104,16 @@ export const clearThumbCache = async (): Promise<void> => {
 // renders the grid thumbnail for any thumbable media kind - shared by the on-demand
 // /api/thumb endpoint and the background warm sweep below
 export const buildThumb = async (sourcePath: string, kind: MediaKind): Promise<Buffer> => {
-  let source: string | Buffer = sourcePath;
-  if (kind === "raw") source = await extractRawPreview(sourcePath);
-  else if (kind === "video") source = await extractVideoFrame(sourcePath);
+  let image: Sharp;
+  if (kind === "raw") image = await openRawPreview(sourcePath);
+  else if (kind === "video") image = sharp(await extractVideoFrame(sourcePath));
   // uses embedded cover art; files without any fail through to the caller's icon fallback
-  else if (kind === "audio") source = await extractAudioCover(sourcePath);
-  else if (kind === "pdf") source = await extractPdfPage(sourcePath);
+  else if (kind === "audio") image = sharp(await extractAudioCover(sourcePath));
+  else if (kind === "pdf") image = sharp(await extractPdfPage(sourcePath));
+  // browsers honor EXIF orientation when showing the original, so the thumbnail has to as well
+  else image = sharp(sourcePath).autoOrient();
 
-  return sharp(source)
+  return image
     .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
     .webp()
     .toBuffer();
