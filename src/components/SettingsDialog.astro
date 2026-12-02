@@ -196,10 +196,12 @@ const isAdmin = user.role === "admin";
 
 <script>
   import { html, render } from "lit-html";
-  import type { TAuditLogRow as TAuditEntry } from "../lib/auditLog";
+  import type { TAuditLogRow as TAuditEntry, TDeleteDetail, TRevertResult } from "../lib/auditLog";
   import { currentUserId, isAdmin } from "../lib/clientSession";
   import { confirmAction } from "../lib/confirmDialog";
   import { notifyFsChanged } from "../lib/folderActions";
+  import { humanSize } from "../lib/format";
+  import { errorMessage } from "../lib/http";
   import { ROLES, type TRole } from "../lib/roles";
   import type { TShareLink as TShareEntry } from "../lib/shareLinks";
   import { nowS } from "../lib/time";
@@ -335,8 +337,7 @@ const isAdmin = user.role === "admin";
       flash($pwMsg, "password updated", true);
       $pwForm.reset();
     } else {
-      const body = await res.json().catch(() => ({}));
-      flash($pwMsg, body.error ?? "update failed", false);
+      flash($pwMsg, await errorMessage(res, "update failed"), false);
     }
   });
 
@@ -380,8 +381,7 @@ const isAdmin = user.role === "admin";
     if (!confirmed) return;
     const res = await fetch(`/api/shares?token=${encodeURIComponent(s.token)}`, { method: "DELETE" });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "failed to revoke link", "error");
+      showToast(await errorMessage(res, "failed to revoke link"), "error");
     }
     loadShares();
   };
@@ -457,8 +457,7 @@ const isAdmin = user.role === "admin";
       if (res.ok) {
         flash($usersMsg, okMsg, true);
       } else {
-        const body = await res.json().catch(() => ({}));
-        flash($usersMsg, body.error ?? "action failed", false);
+        flash($usersMsg, await errorMessage(res, "action failed"), false);
       }
       loadUsers();
     };
@@ -592,19 +591,6 @@ const isAdmin = user.role === "admin";
   const $historyMoreWrap = document.getElementById("history-more-wrap")!;
   const $historyMore = document.getElementById("history-more")!;
 
-  const fmtSize = (n: number | null | undefined): string => {
-    if (n == null) return "";
-    if (n < 1024) return `${n} B`;
-    const units = ["KB", "MB", "GB", "TB"];
-    let v = n / 1024;
-    let i = 0;
-    while (v >= 1024 && i < units.length - 1) {
-      v /= 1024;
-      i++;
-    }
-    return `${v.toFixed(1)} ${units[i]}`;
-  };
-
   const baseName = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
 
   const describeEntry = (e: TAuditEntry): string => {
@@ -613,7 +599,7 @@ const isAdmin = user.role === "admin";
       case "create_folder":
         return `created folder "/${e.path}"`;
       case "upload":
-        return `uploaded "${baseName(e.path)}"${detail?.size != null ? ` (${fmtSize(detail.size)})` : ""}`;
+        return `uploaded "${baseName(e.path)}"${detail?.size != null ? ` (${humanSize(detail.size)})` : ""}`;
       case "move": {
         const { from, to } = detail as { from: string; to: string };
         const sameParent = from.split("/").slice(0, -1).join("/") === to.split("/").slice(0, -1).join("/");
@@ -685,11 +671,10 @@ const isAdmin = user.role === "admin";
       body: JSON.stringify({ id: e.id })
     });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "revert failed", "error");
+      showToast(await errorMessage(res, "revert failed"), "error");
       return;
     }
-    const result = (await res.json()) as { reverted: number[]; failedAt?: { id: number; error: string } };
+    const result = (await res.json()) as TRevertResult;
     notifyFsChanged(affectedPaths(historyEntries, result.reverted));
     if (result.failedAt) {
       showToast(`reverted ${result.reverted.length} action(s), then stopped: ${result.failedAt.error}`, "error");
@@ -735,8 +720,6 @@ const isAdmin = user.role === "admin";
 
   // ---- trash ----
 
-  type TDeleteDetail = { trashId: string; isDir: boolean; size: number | null };
-
   const $trashList = document.getElementById("trash-list")!;
   const $trashEmpty = document.getElementById("trash-empty") as HTMLButtonElement;
 
@@ -763,8 +746,7 @@ const isAdmin = user.role === "admin";
       body: JSON.stringify({ id: e.id })
     });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "restore failed", "error");
+      showToast(await errorMessage(res, "restore failed"), "error");
       return;
     }
     const { path } = (await res.json()) as { path: string };
@@ -784,8 +766,7 @@ const isAdmin = user.role === "admin";
     if (!confirmed) return;
     const res = await fetch(`/api/trash?id=${e.id}`, { method: "DELETE" });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "delete failed", "error");
+      showToast(await errorMessage(res, "delete failed"), "error");
       return;
     }
     showToast(`"${baseName(e.path)}" permanently deleted`, "success");
@@ -803,8 +784,7 @@ const isAdmin = user.role === "admin";
     if (!confirmed) return;
     const res = await fetch("/api/trash?all=1", { method: "DELETE" });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "failed to empty trash", "error");
+      showToast(await errorMessage(res, "failed to empty trash"), "error");
       return;
     }
     const { purged } = (await res.json()) as { purged: number };
@@ -828,7 +808,7 @@ const isAdmin = user.role === "admin";
               <span class="row-name" title=${`/${e.path}`}>${d.isDir ? "📁" : "📄"} ${baseName(e.path)}</span>
               <span class="row-role">
                 deleted by ${e.username} · ${new Date(e.createdAt * 1000).toLocaleString()}
-                ${d.size != null ? ` · ${fmtSize(d.size)}` : ""}
+                ${d.size != null ? ` · ${humanSize(d.size)}` : ""}
               </span>
             </div>
             ${isAdmin
@@ -860,8 +840,7 @@ const isAdmin = user.role === "admin";
     try {
       const res = await fetch("/api/thumb", { method: "DELETE" });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        showToast(body.error ?? "failed to clear thumbnail cache", "error");
+        showToast(await errorMessage(res, "failed to clear thumbnail cache"), "error");
         return;
       }
       showToast("thumbnail cache cleared", "success");

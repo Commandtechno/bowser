@@ -6,14 +6,15 @@ import { canWriteClient } from "./clientSession";
 import { confirmAction } from "./confirmDialog";
 import type { TContextMenuItem } from "./contextMenu";
 import { downloadFolder, supportsFolderDownload } from "./downloadFolder";
+import { errorMessage } from "./http";
 import { getCurrentPath, updatePath } from "./path";
-import type { TFileEntry } from "./mediaUrls";
+import type { TFileEntry } from "./media";
 import { showToast } from "./toast";
 
 const joinPath = (base: string[], relPath: string): string => [...base, ...relPath.split("/").filter(Boolean)].join("/");
 
 // true if `path` is `prefix` or lives somewhere underneath it
-const isPathWithin = (path: string[], prefix: string[]): boolean =>
+export const isPathWithin = (path: string[], prefix: string[]): boolean =>
   prefix.length <= path.length && prefix.every((seg, i) => path[i] === seg);
 
 // the parent dir (as a "/"-joined key, "" for root) of every affected path - both callers
@@ -49,8 +50,7 @@ export const createFolderInteractive = async (dirPath: string[]): Promise<void> 
       body: JSON.stringify({ path: [...dirPath, name].join("/") })
     });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "failed to create folder", "error");
+      showToast(await errorMessage(res, "failed to create folder"), "error");
       return;
     }
     notifyFsChanged([[...dirPath, name]]);
@@ -73,8 +73,7 @@ export const renameEntryInteractive = async (currentPath: string[], name: string
       body: JSON.stringify({ path: from.join("/"), to: to.join("/") })
     });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "failed to rename", "error");
+      showToast(await errorMessage(res, "failed to rename"), "error");
       return;
     }
     notifyFsChanged([from, to]);
@@ -100,8 +99,7 @@ export const deleteEntryInteractive = async (currentPath: string[], name: string
   try {
     const res = await fetch(`/api/entry?path=${encodeURIComponent(target.join("/"))}`, { method: "DELETE" });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "failed to delete", "error");
+      showToast(await errorMessage(res, "failed to delete"), "error");
       return;
     }
     notifyFsChanged([target]);
@@ -131,8 +129,7 @@ export const moveEntryTo = async (source: TMoveSource, destDir: string[]): Promi
       body: JSON.stringify({ path: from.join("/"), to: to.join("/") })
     });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showToast(body.error ?? "failed to move", "error");
+      showToast(await errorMessage(res, "failed to move"), "error");
       return false;
     }
     notifyFsChanged([from, to]);
@@ -145,25 +142,16 @@ export const moveEntryTo = async (source: TMoveSource, destDir: string[]): Promi
   }
 };
 
-export const downloadAppFolder = async (dirPath: string[]): Promise<void> => {
-  const name = dirPath.at(-1) ?? "files";
-  try {
-    await downloadFolder(
-      name,
-      async relPath => {
-        const res = await fetch(`/api/list?path=${encodeURIComponent(joinPath(dirPath, relPath))}`);
-        if (!res.ok) throw new Error("failed to list folder");
-        return res.json();
-      },
-      relPath => `/api/file?path=${encodeURIComponent(joinPath(dirPath, relPath))}`
-    );
-    showToast(`"${name}" downloaded`, "success");
-  } catch (e) {
-    if ((e as { name?: string } | undefined)?.name === "AbortError") return; // user cancelled the picker
-    console.error(e);
-    showToast(`failed to download "${name}"`, "error");
-  }
-};
+export const downloadAppFolder = (dirPath: string[]): Promise<void> =>
+  downloadFolder(
+    dirPath.at(-1) ?? "files",
+    async relPath => {
+      const res = await fetch(`/api/list?path=${encodeURIComponent(joinPath(dirPath, relPath))}`);
+      if (!res.ok) throw new Error("failed to list folder");
+      return res.json();
+    },
+    relPath => `/api/file?path=${encodeURIComponent(joinPath(dirPath, relPath))}`
+  );
 
 export const downloadAppFile = (currentPath: string[], file: TFileEntry): void => {
   const key = [...currentPath, file.name].join("/");

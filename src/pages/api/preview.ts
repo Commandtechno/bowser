@@ -1,9 +1,8 @@
 import type { APIRoute } from "astro";
 import { stat } from "node:fs/promises";
-import sharp from "sharp";
 import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia } from "../../lib/mediaKind";
-import { extractRawPreview } from "../../lib/preview";
+import { openRawPreview } from "../../lib/preview";
 import { getCachedDerivative, previewCachePath } from "../../lib/thumbGen";
 
 // browsers can't decode raw sensor data, so this serves the camera's embedded JPEG preview
@@ -38,8 +37,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
     cachePath: previewPath,
     sourceMtimeMs: sourceStat.mtimeMs,
     generate: async () => {
-      const extracted = await extractRawPreview(sourcePath);
-      return sharp(extracted)
+      const image = await openRawPreview(sourcePath);
+      return image
         .resize(PREVIEW_MAX_DIMENSION, PREVIEW_MAX_DIMENSION, { fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 90 })
         .toBuffer();

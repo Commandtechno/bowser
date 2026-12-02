@@ -1,5 +1,6 @@
 import "./player.css";
 import type { AudioBufferSink, CanvasSink, Input, WrappedAudioBuffer, WrappedCanvas } from "mediabunny";
+import { formatTime } from "./format";
 
 // custom media player used for video + audio lightbox slides (see Explorer.astro).
 // light dom on purpose: fancybox finds the inner <video> to pause it on slide change,
@@ -32,8 +33,6 @@ const ICONS = {
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
   replay:
     '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>',
-  back: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/><text x="9" y="16" font-size="8" font-family="monospace">10</text></svg>',
-  fwd: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1l5 5-5 5V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7z"/><text x="7" y="16" font-size="8" font-family="monospace">10</text></svg>',
   volHigh:
     '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>',
   volLow:
@@ -44,15 +43,6 @@ const ICONS = {
   fs: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zM5 10h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
   fsExit:
     '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>'
-};
-
-const formatTime = (secs: number): string => {
-  if (!Number.isFinite(secs) || secs < 0) secs = 0;
-  const s = Math.floor(secs % 60);
-  const m = Math.floor(secs / 60) % 60;
-  const h = Math.floor(secs / 3600);
-  const mm = h ? String(m).padStart(2, "0") : String(m);
-  return `${h ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`;
 };
 
 class PwPlayer extends HTMLElement {
