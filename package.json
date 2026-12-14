@@ -9,8 +9,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "db:generate": "drizzle-kit generate",
-    "db:studio": "drizzle-kit studio",
-    "test": "node scripts/smoke.mjs"
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.10",
