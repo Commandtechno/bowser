@@ -1,14 +1,11 @@
 import type { APIRoute } from "astro";
-import { InvalidPathError, listDir, resolveInDir, rootDirFor } from "../../lib/media";
-import { warmRawThumbs } from "../../lib/thumbGen";
+import { InvalidPathError, listDir, rootDirFor } from "../../lib/media";
 
 export const GET: APIRoute = async ({ url, locals }) => {
   const relPath = url.searchParams.get("path") ?? "";
 
   try {
-    const root = rootDirFor(locals.user);
-    const listing = await listDir(root, relPath);
-    warmRawThumbs(resolveInDir(root, relPath), listing.files.map(f => f.name));
+    const listing = await listDir(rootDirFor(locals.user), relPath);
     return new Response(JSON.stringify(listing), {
       headers: { "content-type": "application/json", "cache-control": "private, max-age=60" }
     });

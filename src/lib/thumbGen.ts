@@ -1,8 +1,9 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import sharp, { type Sharp } from "sharp";
 import { absToRootRel, resolveInDir, THUMBS_DIR } from "./media";
-import { classifyMedia, type MediaKind } from "./mediaKind";
+import type { MediaKind } from "./mediaKind";
 import { extractAudioCover, extractPdfPage, extractVideoFrame, openRawPreview } from "./preview";
 
 const THUMB_SIZE = 300;
@@ -25,10 +26,19 @@ const makeLimiter = (max: number) => {
   };
 };
 
-const state = {
-  inFlight: new Map<string, Promise<Buffer | null>>(),
-  interactive: makeLimiter(4),
-  warm: makeLimiter(2)
+const inFlight = new Map<string, Promise<Buffer | null>>();
+const limit = makeLimiter(4);
+
+const writeAtomic = async (path: string, data: Buffer | string): Promise<void> => {
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.tmp-${randomUUID()}`;
+  try {
+    await writeFile(tmp, data);
+    await rename(tmp, path);
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
 };
 
 export const thumbCachePath = (sourcePath: string): string =>
@@ -41,10 +51,9 @@ export const getCachedDerivative = async (opts: {
   sourcePath: string;
   cachePath: string;
   sourceMtimeMs: number;
-  warm?: boolean;
   generate: () => Promise<Buffer>;
 }): Promise<Buffer | null> => {
-  const { sourcePath, cachePath, sourceMtimeMs, warm, generate } = opts;
+  const { sourcePath, cachePath, sourceMtimeMs, generate } = opts;
 
   const cachedStat = await stat(cachePath).catch(() => null);
   if (cachedStat && cachedStat.mtimeMs >= sourceMtimeMs) return readFile(cachePath);
@@ -52,11 +61,10 @@ export const getCachedDerivative = async (opts: {
   const failStat = await stat(cachePath + FAIL_SUFFIX).catch(() => null);
   if (failStat && failStat.mtimeMs >= sourceMtimeMs) return null;
 
-  const existing = state.inFlight.get(cachePath);
+  const existing = inFlight.get(cachePath);
   if (existing) return existing;
 
-  const limiter = warm ? state.warm : state.interactive;
-  const task = limiter(async (): Promise<Buffer | null> => {
+  const task = limit(async (): Promise<Buffer | null> => {
     const st = await stat(cachePath).catch(() => null);
     if (st && st.mtimeMs >= sourceMtimeMs) return readFile(cachePath);
 
@@ -65,25 +73,17 @@ export const getCachedDerivative = async (opts: {
       buffer = await generate();
     } catch (e) {
       console.warn(`derivative generation failed for ${sourcePath}:`, e);
-      await mkdir(dirname(cachePath), { recursive: true }).catch(() => {});
-      await writeFile(cachePath + FAIL_SUFFIX, "").catch(() => {});
+      await writeAtomic(cachePath + FAIL_SUFFIX, "").catch(() => {});
       return null;
     }
 
-    await mkdir(dirname(cachePath), { recursive: true });
-    await writeFile(cachePath, buffer);
+    await writeAtomic(cachePath, buffer).catch(e => console.warn(`caching derivative failed for ${sourcePath}:`, e));
     await rm(cachePath + FAIL_SUFFIX, { force: true }).catch(() => {});
     return buffer;
-  }).finally(() => state.inFlight.delete(cachePath));
+  }).finally(() => inFlight.delete(cachePath));
 
-  state.inFlight.set(cachePath, task);
+  inFlight.set(cachePath, task);
   return task;
-};
-
-// Removes the children rather than THUMBS_DIR itself, which may be a mount point (docker volume).
-export const clearThumbCache = async (): Promise<void> => {
-  const names = await readdir(THUMBS_DIR).catch(() => []);
-  await Promise.all(names.map(name => rm(join(THUMBS_DIR, name), { recursive: true, force: true })));
 };
 
 export const buildThumb = async (sourcePath: string, kind: MediaKind): Promise<Buffer> => {
@@ -98,26 +98,4 @@ export const buildThumb = async (sourcePath: string, kind: MediaKind): Promise<B
     .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
     .webp()
     .toBuffer();
-};
-
-const WARM_MAX = 300;
-
-export const warmRawThumbs = (dirAbsPath: string, fileNames: string[]): void => {
-  const rawNames = fileNames.filter(name => classifyMedia(name) === "raw").slice(0, WARM_MAX);
-
-  void Promise.all(
-    rawNames.map(async name => {
-      const sourcePath = join(dirAbsPath, name);
-      try {
-        const sourceStat = await stat(sourcePath);
-        await getCachedDerivative({
-          sourcePath,
-          cachePath: thumbCachePath(sourcePath),
-          sourceMtimeMs: sourceStat.mtimeMs,
-          warm: true,
-          generate: () => buildThumb(sourcePath, "raw")
-        });
-      } catch {}
-    })
-  );
 };
