@@ -1,7 +1,8 @@
 import mime from "mime";
 import { createReadStream, createWriteStream } from "node:fs";
-import { cp, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import { cp, lstat, mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ROOT_DIR } from "./config";
@@ -123,13 +124,28 @@ export const moveEntry = async (root: string, fromRelPath: string, toRelPath: st
   }
 };
 
-export const uniqueName = async (dirPath: string, baseName: string): Promise<string> => {
+const isFree = (path: string): Promise<boolean> => stat(path).then(() => false, () => true);
+
+const claimIfFree = (path: string): Promise<boolean> =>
+  open(path, "wx").then(
+    fh => fh.close().then(() => true),
+    e => {
+      if (e.code === "EEXIST") return false;
+      throw e;
+    }
+  );
+
+export const uniqueName = async (
+  dirPath: string,
+  baseName: string,
+  take: (path: string) => Promise<boolean> = isFree
+): Promise<string> => {
   const dot = baseName.lastIndexOf(".");
   const stem = dot > 0 ? baseName.slice(0, dot) : baseName;
   const ext = dot > 0 ? baseName.slice(dot) : "";
 
   let name = baseName;
-  for (let n = 2; await stat(join(dirPath, name)).then(() => true, () => false); n++) {
+  for (let n = 2; !(await take(join(dirPath, name))); n++) {
     name = `${stem} (${n})${ext}`;
   }
   return name;
@@ -139,27 +155,28 @@ export const writeUploadedFile = async (
   root: string,
   relPath: string,
   body: ReadableStream<Uint8Array>
-): Promise<{ name: string; size: number }> => {
-  const segs = relPath.split("/").filter(seg => seg.length > 0);
-  if (segs.length === 0) throw new InvalidPathError("a file name is required");
-  if (segs.some(seg => seg === "." || seg === ".."))
-    throw new InvalidPathError(`path traversal rejected: ${relPath}`);
+): Promise<{ path: string; size: number }> => {
+  const requested = resolveInDir(root, relPath);
+  if (requested === root) throw new InvalidPathError("a file name is required");
 
-  const dirPath = resolveInDir(root, segs.slice(0, -1).join("/"));
+  const dirPath = dirname(requested);
   await mkdir(dirPath, { recursive: true });
 
-  const name = await uniqueName(dirPath, segs[segs.length - 1]);
-  const destPath = join(dirPath, name);
-
+  const tempPath = join(dirPath, `.bowser-upload-${randomUUID()}`);
   try {
-    await pipeline(Readable.fromWeb(body as never), createWriteStream(destPath));
-  } catch (e) {
-    await rm(destPath, { force: true }).catch(() => {});
-    throw e;
+    await pipeline(Readable.fromWeb(body as never), createWriteStream(tempPath));
+    const { size } = await stat(tempPath);
+    const destPath = join(dirPath, await uniqueName(dirPath, basename(requested), claimIfFree));
+    try {
+      await rename(tempPath, destPath);
+    } catch (e) {
+      await rm(destPath, { force: true }).catch(() => {});
+      throw e;
+    }
+    return { path: destPath, size };
+  } finally {
+    await rm(tempPath, { force: true }).catch(() => {});
   }
-
-  const { size } = await stat(destPath);
-  return { name, size };
 };
 
 export const serveFile = async (filePath: string, request: Request): Promise<Response> => {

@@ -21,7 +21,7 @@
 
   let collapsed = false;
 
-  const isActive = (item: TUploadItem) => item.status === "uploading" || item.status === "queued" || item.status === "retrying";
+  const isActive = (item: TUploadItem) => item.status === "uploading" || item.status === "queued";
   const pct = (item: TUploadItem) => (item.size ? Math.round((Math.min(item.loaded, item.size) / item.size) * 100) : 0);
 
   const statusLabel = (item: TUploadItem): string => {
@@ -30,8 +30,6 @@
         return "waiting…";
       case "uploading":
         return `${pct(item)}%`;
-      case "retrying":
-        return "retrying…";
       case "done":
         return "done";
       case "error":
