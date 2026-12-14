@@ -79,8 +79,7 @@ export const deleteEntryInteractive = async (currentPath: string[], name: string
   const confirmed = await confirmAction({
     message: `delete "${name}"? it'll be moved to trash and can be restored later.`,
     confirmLabel: "delete",
-    danger: true,
-    dontAskAgainKey: "delete-entry"
+    danger: true
   });
   if (!confirmed) return;
 

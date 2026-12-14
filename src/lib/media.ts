@@ -4,10 +4,9 @@ import { cp, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { ROOT_DIR } from "./config";
 
-// process.env first so the docker compose `environment:` block takes effect at runtime -
-// import.meta.env is inlined at build time, but is the only place `astro dev` loads .env into
-export const ROOT_DIR = resolve(process.env.ROOT_DIR || import.meta.env.ROOT_DIR || "./files");
+export { ROOT_DIR } from "./config";
 
 const HIDDEN_NAMES = new Set(["$RECYCLE.BIN", "System Volume Information"]);
 
