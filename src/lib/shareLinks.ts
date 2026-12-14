@@ -1,4 +1,4 @@
-import { desc, eq, getTableColumns, gt } from "drizzle-orm";
+import { desc, eq, getTableColumns, lte } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
 import { shareLinks, users } from "./db/schema";
@@ -36,10 +36,10 @@ export const getShareLink = async (token: string): Promise<TShareLink | null> =>
 
 export const isShareLinkExpired = (link: TShareLink): boolean => link.expiresAt <= nowS();
 
-export const listShareLinks = (includeExpired: boolean): Promise<TShareLink[]> =>
-  shareLinkQuery()
-    .where(includeExpired ? undefined : gt(shareLinks.expiresAt, nowS()))
-    .orderBy(desc(shareLinks.createdAt));
+export const listShareLinks = async (): Promise<TShareLink[]> => {
+  await db.delete(shareLinks).where(lte(shareLinks.expiresAt, nowS()));
+  return shareLinkQuery().orderBy(desc(shareLinks.createdAt));
+};
 
 export const deleteShareLink = async (token: string): Promise<void> => {
   await db.delete(shareLinks).where(eq(shareLinks.token, token));

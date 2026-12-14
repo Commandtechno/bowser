@@ -1,9 +1,8 @@
 import type { APIRoute } from "astro";
 import { stat } from "node:fs/promises";
-import { json, requireAdmin } from "../../lib/http";
 import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia, iconFor } from "../../lib/mediaKind";
-import { buildThumb, clearThumbCache, getCachedDerivative, thumbCachePath } from "../../lib/thumbGen";
+import { buildThumb, getCachedDerivative, thumbCachePath } from "../../lib/thumbGen";
 
 // Response.redirect() marks its headers immutable, which throws once the auth middleware
 // appends its session cookie - build an ordinary mutable response instead. the location stays
@@ -47,11 +46,4 @@ export const GET: APIRoute = async ({ url, locals }) => {
   return new Response(new Uint8Array(buffer), {
     headers: { "content-type": "image/webp", "cache-control": "private, max-age=3600" }
   });
-};
-
-export const DELETE: APIRoute = async ({ locals }) => {
-  const denied = requireAdmin(locals);
-  if (denied) return denied;
-  await clearThumbCache();
-  return json(200, { ok: true });
 };

@@ -6,8 +6,8 @@ const initials = user.username.slice(0, 2).toUpperCase();
 ---
 
 <div class="user-panel">
-  <div class="avatar" id="panel-avatar" data-initials={initials}>
-    {user.hasAvatar ? <img src={`/api/avatar?id=${user.id}`} alt="" /> : <span>{initials}</span>}
+  <div class="avatar">
+    <span>{initials}</span>
   </div>
   <div class="meta">
     <span class="name" title={user.username}>{user.username}</span>
@@ -70,13 +70,6 @@ const initials = user.username.slice(0, 2).toUpperCase();
     align-items: center;
     justify-content: center;
     user-select: none;
-  }
-
-  .avatar :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
   }
 
   .meta {

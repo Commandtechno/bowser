@@ -1,16 +1,13 @@
-import { count, eq, getTableColumns, sql } from "drizzle-orm";
+import { count, eq, getTableColumns } from "drizzle-orm";
 import { db } from "./db";
 import { users } from "./db/schema";
 
 const { passwordHash: _passwordHash, avatar: _avatar, ...publicColumns } = getTableColumns(users);
 
-const userColumns = {
-  ...publicColumns,
-  hasAvatar: sql`(${users.avatar} is not null)`.mapWith(Boolean)
-};
+const userColumns = publicColumns;
 
 type TUserRow = typeof users.$inferSelect;
-export type TUser = Omit<TUserRow, "passwordHash" | "avatar"> & { hasAvatar: boolean };
+export type TUser = Omit<TUserRow, "passwordHash" | "avatar">;
 
 export const countUsers = async (): Promise<number> => {
   const [row] = await db.select({ n: count() }).from(users);
@@ -50,9 +47,4 @@ export const updateUser = async (id: number, patch: Partial<Omit<TUserRow, "id" 
 
 export const deleteUser = async (id: number): Promise<void> => {
   await db.delete(users).where(eq(users.id, id));
-};
-
-export const getAvatar = async (id: number): Promise<Buffer | null> => {
-  const [row] = await db.select({ avatar: users.avatar }).from(users).where(eq(users.id, id));
-  return row?.avatar ?? null;
 };

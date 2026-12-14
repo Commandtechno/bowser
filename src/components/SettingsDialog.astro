@@ -22,9 +22,6 @@ const isAdmin = user.role === "admin";
       )}
       <button class="tab-btn" type="button" data-tab="history">history</button>
       <button class="tab-btn" type="button" data-tab="trash">trash</button>
-      {isAdmin && (
-        <button class="tab-btn" type="button" data-tab="system">system</button>
-      )}
     </div>
 
     <div class="tab-content">
@@ -79,24 +76,6 @@ const isAdmin = user.role === "admin";
           )
         }
 
-        <div class="row">
-          <label>profile picture</label>
-          <div class="avatar-controls">
-            <div class="avatar-preview" id="avatar-preview">
-              {
-                user.hasAvatar ? (
-                  <img src={`/api/avatar?id=${user.id}`} alt="" />
-                ) : (
-                  <span>{user.username.slice(0, 2).toUpperCase()}</span>
-                )
-              }
-            </div>
-            <input type="file" id="avatar-file" accept="image/*" hidden />
-            <button class="btn" id="avatar-upload">upload</button>
-            <button class="btn subtle" id="avatar-remove" disabled={!user.hasAvatar}>remove</button>
-          </div>
-        </div>
-
         <form id="password-form" class="stack">
           <label for="pw-current">change password</label>
           <input type="password" id="pw-current" placeholder="current password" autocomplete="current-password" required />
@@ -118,10 +97,6 @@ const isAdmin = user.role === "admin";
 
       <section class="tab-panel" id="shares-section" data-tab="shares" hidden>
         <h3><span class="rule">──</span> share links</h3>
-
-        <label class="check show-expired">
-          <input type="checkbox" id="shares-show-expired" /> show expired
-        </label>
 
         <div id="shares-list" class="entries-list"></div>
       </section>
@@ -172,24 +147,6 @@ const isAdmin = user.role === "admin";
         </div>
         <div id="trash-list" class="entries-list"></div>
       </section>
-
-      {
-        isAdmin && (
-          <section class="tab-panel" data-tab="system" hidden>
-            <h3>
-              <span class="rule">──</span> system
-            </h3>
-
-            <div class="row">
-              <label>thumbnail cache</label>
-              <button class="btn subtle" id="thumbs-clear" type="button">
-                clear cache
-              </button>
-            </div>
-            <p class="hint">deletes every cached thumbnail and preview. they regenerate as folders are browsed.</p>
-          </section>
-        )
-      }
     </div>
   </div>
 </dialog>
@@ -204,7 +161,6 @@ const isAdmin = user.role === "admin";
   import { errorMessage } from "../lib/http";
   import { ROLES, type TRole } from "../lib/roles";
   import type { TShareLink as TShareEntry } from "../lib/shareLinks";
-  import { nowS } from "../lib/time";
   import { showToast } from "../lib/toast";
   import type { TUser as TUserEntry } from "../lib/users";
 
@@ -265,41 +221,6 @@ const isAdmin = user.role === "admin";
     patchMe({ previewMode: $previewMode.value });
   });
 
-  const $avatarFile = document.getElementById("avatar-file") as HTMLInputElement;
-  const $avatarPreview = document.getElementById("avatar-preview")!;
-  const $avatarRemove = document.getElementById("avatar-remove") as HTMLButtonElement;
-  const $panelAvatar = document.getElementById("panel-avatar");
-
-  const setAvatarViews = (hasAvatar: boolean) => {
-    const src = `/api/avatar?id=${currentUserId}&t=${Date.now()}`;
-    const initials = $panelAvatar?.dataset.initials ?? "?";
-    const content = hasAvatar ? `<img src="${src}" alt="">` : `<span>${initials}</span>`;
-    $avatarPreview.innerHTML = content;
-    if ($panelAvatar) $panelAvatar.innerHTML = content;
-    $avatarRemove.disabled = !hasAvatar;
-  };
-
-  document.getElementById("avatar-upload")!.addEventListener("click", e => {
-    e.preventDefault();
-    $avatarFile.click();
-  });
-
-  $avatarFile.addEventListener("change", async () => {
-    const file = $avatarFile.files?.[0];
-    if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    const res = await fetch("/api/avatar", { method: "POST", body: form });
-    if (res.ok) setAvatarViews(true);
-    $avatarFile.value = "";
-  });
-
-  $avatarRemove.addEventListener("click", async e => {
-    e.preventDefault();
-    const res = await fetch("/api/avatar", { method: "DELETE" });
-    if (res.ok) setAvatarViews(false);
-  });
-
   const $pwForm = document.getElementById("password-form") as HTMLFormElement;
   const $pwCurrent = document.getElementById("pw-current") as HTMLInputElement;
   const $pwNew = document.getElementById("pw-new") as HTMLInputElement;
@@ -328,15 +249,12 @@ const isAdmin = user.role === "admin";
   });
 
   const $sharesList = document.getElementById("shares-list")!;
-  const $showExpired = document.getElementById("shares-show-expired") as HTMLInputElement;
-
-  const isExpired = (s: TShareEntry) => s.expiresAt <= nowS();
   const shareUrl = (token: string) => `${location.origin}/share?token=${token}`;
 
   let sharesLoaded = false;
   const loadShares = async () => {
     if (!sharesLoaded) render(html`<span class="dim">loading...</span>`, $sharesList);
-    const res = await fetch(`/api/shares?includeExpired=${$showExpired.checked ? "1" : "0"}`);
+    const res = await fetch("/api/shares");
     if (!res.ok) {
       render(html`<span class="dim">failed to load share links</span>`, $sharesList);
       return;
@@ -372,26 +290,23 @@ const isAdmin = user.role === "admin";
 
   const renderShares = (shares: TShareEntry[]) => {
     if (shares.length === 0) {
-      render(html`<span class="dim">no share links${$showExpired.checked ? "" : " (excluding expired)"}</span>`, $sharesList);
+      render(html`<span class="dim">no share links</span>`, $sharesList);
       return;
     }
     render(
       html`${shares.map(s => {
-        const expired = isExpired(s);
         const canRevoke = s.createdBy === currentUserId || isAdmin;
         return html`
           <div class="entry-row">
             <div class="entry-info">
               <span class="row-name" title=${`/${s.path}`}>/${s.path || "(root)"}</span>
               <span class="row-role"
-                >shared by ${s.createdByUsername} · ${new Date(s.createdAt * 1000).toLocaleDateString()} ·
-                ${expired
-                  ? html`<span class="expired-badge">expired</span>`
-                  : `expires ${new Date(s.expiresAt * 1000).toLocaleString()}`}</span
+                >shared by ${s.createdByUsername} · ${new Date(s.createdAt * 1000).toLocaleDateString()} · expires
+                ${new Date(s.expiresAt * 1000).toLocaleString()}</span
               >
             </div>
             <div class="row-actions">
-              ${!expired ? html`<button class="mini" title="copy link" @click=${() => copyShare(s)}>copy link</button>` : ""}
+              <button class="mini" title="copy link" @click=${() => copyShare(s)}>copy link</button>
               ${canRevoke
                 ? html`<button class="mini danger" title="revoke" @click=${() => revokeShare(s)}>revoke</button>`
                 : ""}
@@ -403,7 +318,6 @@ const isAdmin = user.role === "admin";
     );
   };
 
-  $showExpired.addEventListener("change", loadShares);
   window.addEventListener("shareLinksChanged", loadShares);
 
   const $usersList = document.getElementById("users-list");
@@ -498,11 +412,6 @@ const isAdmin = user.role === "admin";
           const isSelf = u.id === currentUserId;
           return html`
             <div class="entry-row">
-              <div class="row-avatar">
-                ${u.hasAvatar
-                  ? html`<img src=${`/api/avatar?id=${u.id}&t=${Date.now()}`} alt="" />`
-                  : html`<span>${u.username.slice(0, 2).toUpperCase()}</span>`}
-              </div>
               <div class="entry-info">
                 <span class="row-name" title=${u.username}>${u.username}${isSelf ? " (you)" : ""}</span>
                 ${u.homeDir
@@ -796,29 +705,6 @@ const isAdmin = user.role === "admin";
     );
   };
 
-  const $thumbsClear = document.getElementById("thumbs-clear") as HTMLButtonElement | null;
-
-  $thumbsClear?.addEventListener("click", async () => {
-    const confirmed = await confirmAction({
-      message: "clear the thumbnail cache? every thumbnail and preview will be regenerated on demand.",
-      confirmLabel: "clear cache",
-      danger: true,
-      dontAskAgainKey: "clear-thumb-cache"
-    });
-    if (!confirmed) return;
-    $thumbsClear.disabled = true;
-    try {
-      const res = await fetch("/api/thumb", { method: "DELETE" });
-      if (!res.ok) {
-        showToast(await errorMessage(res, "failed to clear thumbnail cache"), "error");
-        return;
-      }
-      showToast("thumbnail cache cleared", "success");
-    } finally {
-      $thumbsClear.disabled = false;
-    }
-  });
-
   window.addEventListener("settingsOpen", () => {
     loadShares();
     loadUsers();
@@ -1000,33 +886,6 @@ const isAdmin = user.role === "admin";
     border-color: var(--accent);
   }
 
-  .avatar-controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .avatar-preview {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    overflow: hidden;
-    background-color: var(--accent);
-    color: var(--primary);
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    user-select: none;
-  }
-
-  .avatar-preview :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
   .stack {
     display: flex;
     flex-direction: column;
@@ -1093,10 +952,6 @@ const isAdmin = user.role === "admin";
     margin: 0;
   }
 
-  .show-expired {
-    margin: 4px 0 10px;
-  }
-
   @media screen and (max-width: 600px) {
     .settings-body {
       flex-direction: column;
@@ -1128,28 +983,6 @@ const isAdmin = user.role === "admin";
 
   #settings-dialog .entry-row.settled {
     opacity: 0.55;
-  }
-
-  #settings-dialog .row-avatar {
-    width: 26px;
-    height: 26px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    background-color: var(--tertiary);
-    color: lightgray;
-    font-size: 10px;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  #settings-dialog .row-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
   }
 
   #settings-dialog .row-name {
@@ -1201,7 +1034,6 @@ const isAdmin = user.role === "admin";
     font-size: 0.85em;
   }
 
-  #settings-dialog .expired-badge,
   #settings-dialog .settled-badge {
     color: #ff6b81;
   }
