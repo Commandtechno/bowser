@@ -14,19 +14,20 @@ export type TMediaUrls = {
 
 export const getMediaUrls = (currentPath: string[], file: TFileEntry): TMediaUrls => {
   const key = [...currentPath, file.name].join("/");
-  const fileUrl = `/api/file?path=${encodeURIComponent(key)}`;
-  const thumbUrl = `/api/thumb?path=${encodeURIComponent(key)}`;
+  const query = `path=${encodeURIComponent(key)}&v=${file.mtime}`;
+  const fileUrl = `/api/file?${query}`;
+  const thumbUrl = `/api/thumb?${query}`;
   const kind = classifyMedia(file.name);
 
   const isRaw = kind === "raw";
   const isCode = kind === "code";
   const isPdf = kind === "pdf";
   const viewUrl = isRaw
-    ? `/api/preview?path=${encodeURIComponent(key)}`
+    ? `/api/preview?${query}`
     : isCode
-      ? `/api/code?path=${encodeURIComponent(key)}`
+      ? `/api/code?${query}`
       : isPdf
-        ? `/pdf?path=${encodeURIComponent(key)}`
+        ? `/pdf?${query}`
         : fileUrl;
 
   return { key, kind, fileUrl, thumbUrl, viewUrl, isCode, isPdf, indirect: isRaw || isCode || isPdf };

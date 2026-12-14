@@ -236,7 +236,7 @@
     }
     render(pathEls, $path);
 
-    const res = await fetch(`/api/list?path=${encodeURIComponent(currentPath.join("/"))}`, { cache: "no-store" });
+    const res = await fetch(`/api/list?path=${encodeURIComponent(currentPath.join("/"))}`);
     if (!res.ok) {
       listing = null;
       render(`folder "${currentPath.at(-1) ?? ""}" not found`, $explorer);

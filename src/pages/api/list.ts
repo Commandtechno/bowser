@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     const listing = await listDir(root, relPath);
     warmRawThumbs(resolveInDir(root, relPath), listing.files.map(f => f.name));
     return new Response(JSON.stringify(listing), {
-      headers: { "content-type": "application/json", "cache-control": "private, max-age=60" }
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
     });
   } catch (e) {
     if (e instanceof InvalidPathError) return new Response(null, { status: 400 });

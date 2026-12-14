@@ -13,7 +13,7 @@ export const downloadFolder = async (rootName: string, list: TListFn, fileUrl: T
     for (const file of files) {
       const filePath = relPath ? `${relPath}/${file.name}` : file.name;
 
-      const res = await fetch(fileUrl(filePath));
+      const res = await fetch(fileUrl(filePath), { cache: "no-store" });
       if (!res.ok || !res.body) throw new Error(`failed to download "${filePath}"`);
 
       const fileHandle = await dirHandle.getFileHandle(file.name, { create: true });

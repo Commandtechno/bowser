@@ -144,7 +144,7 @@ export const downloadAppFolder = (dirPath: string[]): Promise<void> =>
 export const downloadAppFile = (currentPath: string[], file: TFileEntry): void => {
   const key = [...currentPath, file.name].join("/");
   const a = document.createElement("a");
-  a.href = `/api/file?path=${encodeURIComponent(key)}`;
+  a.href = `/api/file?path=${encodeURIComponent(key)}&v=${file.mtime}`;
   a.download = file.name;
   document.body.appendChild(a);
   a.click();

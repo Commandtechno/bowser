@@ -87,10 +87,11 @@ const rootName = share ? (share.path.split("/").filter(Boolean).at(-1) ?? "share
       for (const file of listing.files) {
         const filePath = [...subPath, file.name];
         const kind = classifyMedia(file.name);
-        const thumbSrc = kind === "native" ? fileUrl(filePath) : iconFor(file.name);
+        const src = `${fileUrl(filePath)}&v=${file.mtime}`;
+        const thumbSrc = kind === "native" ? src : iconFor(file.name);
 
         items.push(
-          html`<a class="item" href=${fileUrl(filePath)} download=${file.name}>
+          html`<a class="item" href=${src} download=${file.name}>
             <img src=${thumbSrc} class="thumb" alt="file icon" width="120" height="120" loading="lazy" />
             <div class="name">${file.name}</div>
             <div class="meta">${humanSize(file.size)}</div>
