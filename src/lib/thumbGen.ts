@@ -1,13 +1,10 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import type { Stats } from "node:fs";
 import sharp, { type Sharp } from "sharp";
-import { absToRootRel, resolveInDir, THUMBS_DIR } from "./media";
-import { classifyMedia, type MediaKind } from "./mediaKind";
+import type { MediaKind } from "./mediaKind";
 import { extractAudioCover, extractPdfPage, extractVideoFrame, openRawPreview } from "./preview";
 
 const THUMB_SIZE = 300;
-
-const FAIL_SUFFIX = ".fail";
+const PREVIEW_MAX_DIMENSION = 2048;
 
 const makeLimiter = (max: number) => {
   let active = 0;
@@ -25,99 +22,33 @@ const makeLimiter = (max: number) => {
   };
 };
 
-const state = {
-  inFlight: new Map<string, Promise<Buffer | null>>(),
-  interactive: makeLimiter(4),
-  warm: makeLimiter(2)
-};
+const limit = makeLimiter(4);
 
-export const thumbCachePath = (sourcePath: string): string =>
-  resolveInDir(THUMBS_DIR, absToRootRel(sourcePath)) + ".webp";
+export const derivativeCacheHeaders = (sourceStat: Stats): Record<string, string> => ({
+  etag: `W/"${sourceStat.size}-${Math.trunc(sourceStat.mtimeMs)}"`,
+  "cache-control": "private, max-age=3600"
+});
 
-export const previewCachePath = (sourcePath: string): string =>
-  resolveInDir(THUMBS_DIR, absToRootRel(sourcePath)) + ".preview.jpg";
+export const buildThumb = (sourcePath: string, kind: MediaKind): Promise<Buffer> =>
+  limit(async () => {
+    let image: Sharp;
+    if (kind === "raw") image = await openRawPreview(sourcePath);
+    else if (kind === "video") image = sharp(await extractVideoFrame(sourcePath));
+    else if (kind === "audio") image = sharp(await extractAudioCover(sourcePath));
+    else if (kind === "pdf") image = sharp(await extractPdfPage(sourcePath));
+    else image = sharp(sourcePath).autoOrient();
 
-export const getCachedDerivative = async (opts: {
-  sourcePath: string;
-  cachePath: string;
-  sourceMtimeMs: number;
-  warm?: boolean;
-  generate: () => Promise<Buffer>;
-}): Promise<Buffer | null> => {
-  const { sourcePath, cachePath, sourceMtimeMs, warm, generate } = opts;
+    return image
+      .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
+      .webp()
+      .toBuffer();
+  });
 
-  const cachedStat = await stat(cachePath).catch(() => null);
-  if (cachedStat && cachedStat.mtimeMs >= sourceMtimeMs) return readFile(cachePath);
-
-  const failStat = await stat(cachePath + FAIL_SUFFIX).catch(() => null);
-  if (failStat && failStat.mtimeMs >= sourceMtimeMs) return null;
-
-  const existing = state.inFlight.get(cachePath);
-  if (existing) return existing;
-
-  const limiter = warm ? state.warm : state.interactive;
-  const task = limiter(async (): Promise<Buffer | null> => {
-    const st = await stat(cachePath).catch(() => null);
-    if (st && st.mtimeMs >= sourceMtimeMs) return readFile(cachePath);
-
-    let buffer: Buffer;
-    try {
-      buffer = await generate();
-    } catch (e) {
-      console.warn(`derivative generation failed for ${sourcePath}:`, e);
-      await mkdir(dirname(cachePath), { recursive: true }).catch(() => {});
-      await writeFile(cachePath + FAIL_SUFFIX, "").catch(() => {});
-      return null;
-    }
-
-    await mkdir(dirname(cachePath), { recursive: true });
-    await writeFile(cachePath, buffer);
-    await rm(cachePath + FAIL_SUFFIX, { force: true }).catch(() => {});
-    return buffer;
-  }).finally(() => state.inFlight.delete(cachePath));
-
-  state.inFlight.set(cachePath, task);
-  return task;
-};
-
-// Removes the children rather than THUMBS_DIR itself, which may be a mount point (docker volume).
-export const clearThumbCache = async (): Promise<void> => {
-  const names = await readdir(THUMBS_DIR).catch(() => []);
-  await Promise.all(names.map(name => rm(join(THUMBS_DIR, name), { recursive: true, force: true })));
-};
-
-export const buildThumb = async (sourcePath: string, kind: MediaKind): Promise<Buffer> => {
-  let image: Sharp;
-  if (kind === "raw") image = await openRawPreview(sourcePath);
-  else if (kind === "video") image = sharp(await extractVideoFrame(sourcePath));
-  else if (kind === "audio") image = sharp(await extractAudioCover(sourcePath));
-  else if (kind === "pdf") image = sharp(await extractPdfPage(sourcePath));
-  else image = sharp(sourcePath).autoOrient();
-
-  return image
-    .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
-    .webp()
-    .toBuffer();
-};
-
-const WARM_MAX = 300;
-
-export const warmRawThumbs = (dirAbsPath: string, fileNames: string[]): void => {
-  const rawNames = fileNames.filter(name => classifyMedia(name) === "raw").slice(0, WARM_MAX);
-
-  void Promise.all(
-    rawNames.map(async name => {
-      const sourcePath = join(dirAbsPath, name);
-      try {
-        const sourceStat = await stat(sourcePath);
-        await getCachedDerivative({
-          sourcePath,
-          cachePath: thumbCachePath(sourcePath),
-          sourceMtimeMs: sourceStat.mtimeMs,
-          warm: true,
-          generate: () => buildThumb(sourcePath, "raw")
-        });
-      } catch {}
-    })
-  );
-};
+export const buildRawPreview = (sourcePath: string): Promise<Buffer> =>
+  limit(async () => {
+    const image = await openRawPreview(sourcePath);
+    return image
+      .resize(PREVIEW_MAX_DIMENSION, PREVIEW_MAX_DIMENSION, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+  });

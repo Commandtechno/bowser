@@ -4,15 +4,12 @@
   "version": "0.0.1",
   "scripts": {
     "dev": "astro dev",
-    "start": "astro dev",
+    "start": "node --env-file-if-exists=.env ./dist/server/entry.mjs",
     "build": "astro check && astro build",
-    "preview": "astro preview",
-    "astro": "astro",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.10",
     "@astrojs/node": "^11.1.8",
     "@fancyapps/ui": "^6.1.15",
     "@libsql/client": "^0.17.4",
@@ -26,11 +23,12 @@
     "mime": "^4.1.1",
     "pdfjs-dist": "^6.4.299",
     "sharp": "^0.35.5",
-    "shiki": "^4.5.0",
-    "typescript": "^6.0.3"
+    "shiki": "^4.5.0"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.10",
     "@types/node": "^26.6.5",
-    "drizzle-kit": "^0.31.11"
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^6.0.3"
   }
 }

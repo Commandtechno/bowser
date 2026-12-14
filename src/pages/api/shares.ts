@@ -13,9 +13,8 @@ import {
   MIN_DURATION_S
 } from "../../lib/shareLinks";
 
-export const GET: APIRoute = async ({ url, locals }) => {
-  const includeExpired = url.searchParams.get("includeExpired") === "1";
-  const shares = await listShareLinks(includeExpired);
+export const GET: APIRoute = async ({ locals }) => {
+  const shares = await listShareLinks();
   const homeDir = locals.user!.homeDir;
   const scoped = homeDir
     ? shares.flatMap(s => {

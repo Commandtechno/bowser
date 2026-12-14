@@ -1,5 +1,6 @@
 services:
   bowser:
+    image: ghcr.io/commandtechno/bowser:latest
     build: .
     ports:
       - "${APP_PORT:-8888}:8888"
@@ -8,10 +9,8 @@ services:
         required: false
     environment:
       ROOT_DIR: /files
-      THUMBS_DIR: /thumbs
       DB_PATH: /data/app.db
     volumes:
       - ${ROOT_HOST_DIR:-${ROOT_DIR:-./files}}:/files
-      - ${THUMBS_HOST_DIR:-${THUMBS_DIR:-./.thumbs}}:/thumbs
       - ${DATA_HOST_DIR:-./data}:/data
     restart: unless-stopped
