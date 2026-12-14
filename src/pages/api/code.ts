@@ -66,6 +66,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(name)}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
     <style>
       html,
       body {
@@ -77,7 +78,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         margin: 0;
         padding: 16px 20px;
         overflow: auto;
-        font-family: monospace;
+        font-family: "Space Mono", monospace;
         font-size: 13px;
         line-height: 1.5;
         tab-size: 4;
