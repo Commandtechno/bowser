@@ -79,24 +79,6 @@ const isAdmin = user.role === "admin";
           )
         }
 
-        <div class="row">
-          <label>profile picture</label>
-          <div class="avatar-controls">
-            <div class="avatar-preview" id="avatar-preview">
-              {
-                user.hasAvatar ? (
-                  <img src={`/api/avatar?id=${user.id}`} alt="" />
-                ) : (
-                  <span>{user.username.slice(0, 2).toUpperCase()}</span>
-                )
-              }
-            </div>
-            <input type="file" id="avatar-file" accept="image/*" hidden />
-            <button class="btn" id="avatar-upload">upload</button>
-            <button class="btn subtle" id="avatar-remove" disabled={!user.hasAvatar}>remove</button>
-          </div>
-        </div>
-
         <form id="password-form" class="stack">
           <label for="pw-current">change password</label>
           <input type="password" id="pw-current" placeholder="current password" autocomplete="current-password" required />
@@ -263,41 +245,6 @@ const isAdmin = user.role === "admin";
   $previewMode.addEventListener("change", () => {
     window.dispatchEvent(new CustomEvent("previewModeChange", { detail: $previewMode.value }));
     patchMe({ previewMode: $previewMode.value });
-  });
-
-  const $avatarFile = document.getElementById("avatar-file") as HTMLInputElement;
-  const $avatarPreview = document.getElementById("avatar-preview")!;
-  const $avatarRemove = document.getElementById("avatar-remove") as HTMLButtonElement;
-  const $panelAvatar = document.getElementById("panel-avatar");
-
-  const setAvatarViews = (hasAvatar: boolean) => {
-    const src = `/api/avatar?id=${currentUserId}&t=${Date.now()}`;
-    const initials = $panelAvatar?.dataset.initials ?? "?";
-    const content = hasAvatar ? `<img src="${src}" alt="">` : `<span>${initials}</span>`;
-    $avatarPreview.innerHTML = content;
-    if ($panelAvatar) $panelAvatar.innerHTML = content;
-    $avatarRemove.disabled = !hasAvatar;
-  };
-
-  document.getElementById("avatar-upload")!.addEventListener("click", e => {
-    e.preventDefault();
-    $avatarFile.click();
-  });
-
-  $avatarFile.addEventListener("change", async () => {
-    const file = $avatarFile.files?.[0];
-    if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    const res = await fetch("/api/avatar", { method: "POST", body: form });
-    if (res.ok) setAvatarViews(true);
-    $avatarFile.value = "";
-  });
-
-  $avatarRemove.addEventListener("click", async e => {
-    e.preventDefault();
-    const res = await fetch("/api/avatar", { method: "DELETE" });
-    if (res.ok) setAvatarViews(false);
   });
 
   const $pwForm = document.getElementById("password-form") as HTMLFormElement;
@@ -498,11 +445,6 @@ const isAdmin = user.role === "admin";
           const isSelf = u.id === currentUserId;
           return html`
             <div class="entry-row">
-              <div class="row-avatar">
-                ${u.hasAvatar
-                  ? html`<img src=${`/api/avatar?id=${u.id}&t=${Date.now()}`} alt="" />`
-                  : html`<span>${u.username.slice(0, 2).toUpperCase()}</span>`}
-              </div>
               <div class="entry-info">
                 <span class="row-name" title=${u.username}>${u.username}${isSelf ? " (you)" : ""}</span>
                 ${u.homeDir
@@ -1000,33 +942,6 @@ const isAdmin = user.role === "admin";
     border-color: var(--accent);
   }
 
-  .avatar-controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .avatar-preview {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    overflow: hidden;
-    background-color: var(--accent);
-    color: var(--primary);
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    user-select: none;
-  }
-
-  .avatar-preview :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
   .stack {
     display: flex;
     flex-direction: column;
@@ -1128,28 +1043,6 @@ const isAdmin = user.role === "admin";
 
   #settings-dialog .entry-row.settled {
     opacity: 0.55;
-  }
-
-  #settings-dialog .row-avatar {
-    width: 26px;
-    height: 26px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    background-color: var(--tertiary);
-    color: lightgray;
-    font-size: 10px;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  #settings-dialog .row-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
   }
 
   #settings-dialog .row-name {
