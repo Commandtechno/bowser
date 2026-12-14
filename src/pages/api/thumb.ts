@@ -2,16 +2,16 @@ import type { APIRoute } from "astro";
 import { stat } from "node:fs/promises";
 import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia, iconFor } from "../../lib/mediaKind";
-import { buildThumb, getCachedDerivative, thumbCachePath } from "../../lib/thumbGen";
+import { buildThumb, derivativeCacheHeaders } from "../../lib/thumbGen";
 
 // Response.redirect() marks its headers immutable, which throws once the auth middleware
 // appends its session cookie - build an ordinary mutable response instead. the location stays
 // root-relative: behind `tailscale serve` the request url is http://127.0.0.1:8888, so an
 // absolute one would send remote browsers to their own loopback
-const iconRedirect = (relPath: string): Response =>
-  new Response(null, { status: 302, headers: { location: iconFor(relPath) } });
+const iconRedirect = (relPath: string, headers?: Record<string, string>): Response =>
+  new Response(null, { status: 302, headers: { ...headers, location: iconFor(relPath) } });
 
-export const GET: APIRoute = async ({ url, locals }) => {
+export const GET: APIRoute = async ({ url, request, locals }) => {
   const relPath = url.searchParams.get("path");
   if (!relPath) return new Response(null, { status: 400 });
 
@@ -19,10 +19,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
   if (kind === "unknown" || kind === "code") return iconRedirect(relPath);
 
   let sourcePath: string;
-  let thumbPath: string;
   try {
     sourcePath = resolveInDir(rootDirFor(locals.user), relPath);
-    thumbPath = thumbCachePath(sourcePath);
   } catch (e) {
     if (e instanceof InvalidPathError) return new Response(null, { status: 400 });
     throw e;
@@ -35,15 +33,17 @@ export const GET: APIRoute = async ({ url, locals }) => {
     return new Response(null, { status: 404 });
   }
 
-  const buffer = await getCachedDerivative({
-    sourcePath,
-    cachePath: thumbPath,
-    sourceMtimeMs: sourceStat.mtimeMs,
-    generate: () => buildThumb(sourcePath, kind)
-  });
-  if (!buffer) return iconRedirect(relPath);
+  const cacheHeaders = derivativeCacheHeaders(sourceStat);
+  if (request.headers.get("if-none-match") === cacheHeaders.etag)
+    return new Response(null, { status: 304, headers: cacheHeaders });
 
-  return new Response(new Uint8Array(buffer), {
-    headers: { "content-type": "image/webp", "cache-control": "private, max-age=3600" }
-  });
+  let buffer: Buffer;
+  try {
+    buffer = await buildThumb(sourcePath, kind);
+  } catch (e) {
+    console.warn(`thumbnail generation failed for ${sourcePath}:`, e);
+    return iconRedirect(relPath, cacheHeaders);
+  }
+
+  return new Response(new Uint8Array(buffer), { headers: { ...cacheHeaders, "content-type": "image/webp" } });
 };

@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ROOT_DIR } from "./config";
 
-export { ROOT_DIR, THUMBS_DIR } from "./config";
+export { ROOT_DIR } from "./config";
 
 const HIDDEN_NAMES = new Set(["$RECYCLE.BIN", "System Volume Information"]);
 

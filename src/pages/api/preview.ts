@@ -2,22 +2,17 @@ import type { APIRoute } from "astro";
 import { stat } from "node:fs/promises";
 import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia } from "../../lib/mediaKind";
-import { openRawPreview } from "../../lib/preview";
-import { getCachedDerivative, previewCachePath } from "../../lib/thumbGen";
+import { buildRawPreview, derivativeCacheHeaders } from "../../lib/thumbGen";
 
-const PREVIEW_MAX_DIMENSION = 2048;
-
-export const GET: APIRoute = async ({ url, locals }) => {
+export const GET: APIRoute = async ({ url, request, locals }) => {
   const relPath = url.searchParams.get("path");
   if (!relPath) return new Response(null, { status: 400 });
 
   if (classifyMedia(relPath) !== "raw") return new Response(null, { status: 400 });
 
   let sourcePath: string;
-  let previewPath: string;
   try {
     sourcePath = resolveInDir(rootDirFor(locals.user), relPath);
-    previewPath = previewCachePath(sourcePath);
   } catch (e) {
     if (e instanceof InvalidPathError) return new Response(null, { status: 400 });
     throw e;
@@ -30,21 +25,17 @@ export const GET: APIRoute = async ({ url, locals }) => {
     return new Response(null, { status: 404 });
   }
 
-  const buffer = await getCachedDerivative({
-    sourcePath,
-    cachePath: previewPath,
-    sourceMtimeMs: sourceStat.mtimeMs,
-    generate: async () => {
-      const image = await openRawPreview(sourcePath);
-      return image
-        .resize(PREVIEW_MAX_DIMENSION, PREVIEW_MAX_DIMENSION, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 90 })
-        .toBuffer();
-    }
-  });
-  if (!buffer) return new Response(null, { status: 404 });
+  const cacheHeaders = derivativeCacheHeaders(sourceStat);
+  if (request.headers.get("if-none-match") === cacheHeaders.etag)
+    return new Response(null, { status: 304, headers: cacheHeaders });
 
-  return new Response(new Uint8Array(buffer), {
-    headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600" }
-  });
+  let buffer: Buffer;
+  try {
+    buffer = await buildRawPreview(sourcePath);
+  } catch (e) {
+    console.warn(`raw preview generation failed for ${sourcePath}:`, e);
+    return new Response(null, { status: 404, headers: cacheHeaders });
+  }
+
+  return new Response(new Uint8Array(buffer), { headers: { ...cacheHeaders, "content-type": "image/jpeg" } });
 };
