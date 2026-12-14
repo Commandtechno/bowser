@@ -15,7 +15,4 @@ await client.execute("PRAGMA journal_mode = WAL");
 
 export const db = drizzle(client, { schema });
 
-// top-level await: every importer of `db` waits on this through the module graph, so no
-// query can run against an unmigrated file. Migrations are generated from ./schema.ts with
-// `pnpm db:generate` into ./drizzle, which the Dockerfile copies next to dist/
 await migrate(db, { migrationsFolder: resolve("drizzle") });

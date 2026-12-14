@@ -41,7 +41,6 @@
     }
   };
 
-  // keeps the toast stack (also bottom-right, see Layout.astro) from overlapping this panel
   const syncOffset = () => {
     const h = $panel.hidden ? 0 : $panel.getBoundingClientRect().height + 12;
     document.documentElement.style.setProperty("--upload-panel-h", `${h}px`);
@@ -196,8 +195,6 @@
 </style>
 
 <style is:global>
-  /* upload rows are rendered client-side via lit-html into a container Astro never sees at
-     compile time, so these must stay unscoped to apply (same approach as MoveDialog's tree) */
   .upload-summary-text {
     display: block;
     color: white;

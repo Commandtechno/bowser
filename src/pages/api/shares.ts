@@ -13,9 +13,6 @@ import {
   MIN_DURATION_S
 } from "../../lib/shareLinks";
 
-// every signed-in user can see who shared what, scoped down to their own home dir if
-// they're restricted to one (see users.homeDir) - admins are always unrestricted, so this
-// stays the full list for them
 export const GET: APIRoute = async ({ url, locals }) => {
   const includeExpired = url.searchParams.get("includeExpired") === "1";
   const shares = await listShareLinks(includeExpired);
@@ -45,9 +42,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let rootRelPath: string;
   try {
     dirPath = resolveInDir(rootDirFor(user), path);
-    // shares are always stored relative to the true ROOT_DIR, not the creator's scoped root -
-    // the public /share page resolves them without any signed-in user (and thus no home dir)
-    // to translate against
     rootRelPath = absToRootRel(dirPath);
   } catch (e) {
     if (e instanceof InvalidPathError) return json(400, { error: "invalid path" });
@@ -61,7 +55,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   return json(200, { share });
 };
 
-// owner or admin only
 export const DELETE: APIRoute = async ({ url, locals }) => {
   const user = locals.user!;
   const token = url.searchParams.get("token");
@@ -70,8 +63,6 @@ export const DELETE: APIRoute = async ({ url, locals }) => {
   const share = await getShareLink(token);
   if (!share) return json(404, { error: "no such share link" });
   if (share.createdBy !== user.id && user.role !== "admin") return json(403, { error: "not your share link" });
-  // covers a home dir reassigned after the share was created - a restricted user can no
-  // longer manage a share that's since fallen outside their scope
   if (user.homeDir && homeRelative(user.homeDir, share.path) === null) return json(403, { error: "not your share link" });
 
   await deleteShareLink(token);

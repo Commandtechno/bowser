@@ -2,18 +2,10 @@ import "./player.css";
 import type { AudioBufferSink, CanvasSink, Input, WrappedAudioBuffer, WrappedCanvas } from "mediabunny";
 import { formatTime } from "./format";
 
-// custom media player used for video + audio lightbox slides (see Explorer.astro).
-// light dom on purpose: fancybox finds the inner <video> to pause it on slide change,
-// and the page's css vars (--accent etc.) style the controls.
-
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const VOLUME_KEY = "player:volume";
 const MUTED_KEY = "player:muted";
 
-// codecs webcodecs/mediabunny can't decode natively - loaded (and registered) together with
-// the core library, all in one lazy chunk fetched only on the decode/render fallback path.
-// only decoders are needed: the fallback never re-encodes anything, it decodes frames/samples
-// straight from the source file and renders them itself (see initFallback below)
 let mediabunnyPromise: ReturnType<typeof loadMediabunny> | undefined;
 const loadMediabunny = async () => {
   const [core, prores, ac3] = await Promise.all([
@@ -47,9 +39,6 @@ const ICONS = {
 
 class PwPlayer extends HTMLElement {
   private video!: HTMLVideoElement;
-  // only created if/when the decode/render fallback actually needs it (see initFallback) -
-  // the vast majority of players never touch this, so it doesn't sit in the dom as dead
-  // weight for every ordinary video/audio slide
   private canvas: HTMLCanvasElement | undefined;
   private ctx: CanvasRenderingContext2D | undefined;
   private $ = (sel: string) => this.querySelector(sel) as HTMLElement;
@@ -61,10 +50,6 @@ class PwPlayer extends HTMLElement {
   private onFullscreenChange = () => {
     this.$(".pw-fs").innerHTML = document.fullscreenElement === this ? ICONS.fsExit : ICONS.fs;
 
-    // some browsers paint the video/canvas surface at the object-fit scale computed for the
-    // fullscreen box and never repaint it once the element returns to its normal (inline)
-    // size, even though its computed styles (width/object-fit) are already correct again -
-    // toggling display forces a real layout+paint pass and clears the stale frame
     const surface = this.fallback ? this.canvas : this.video;
     if (surface) {
       requestAnimationFrame(() => {
@@ -78,13 +63,9 @@ class PwPlayer extends HTMLElement {
   private volume = 1;
   private muted = false;
 
-  // the browser couldn't play the source directly - the decode/render fallback (below) takes
-  // over as a from-scratch player once this is true. fallbackAttempted just guards against
-  // retrying it if the fallback's own <canvas>/audio pipeline somehow also errors out
   private fallbackAttempted = false;
   private fallback = false;
 
-  // --- decode/render fallback state (see initFallback and the fb* methods) ---
   private input: Input | undefined;
   private videoSink: CanvasSink | undefined;
   private audioSink: AudioBufferSink | undefined;
@@ -118,9 +99,6 @@ class PwPlayer extends HTMLElement {
     document.removeEventListener("keydown", this.onKeydown, true);
     document.removeEventListener("fullscreenchange", this.onFullscreenChange);
     clearTimeout(this.hideTimer);
-    // media elements keep playing even once detached from the document - stop it explicitly
-    // instead of relying on gc timing (matters for the panel, which swaps players on every
-    // navigation/close, and for fancybox slide teardown)
     this.video?.pause();
     this.fbTeardown();
   }
@@ -129,9 +107,6 @@ class PwPlayer extends HTMLElement {
     const src = this.dataset.src ?? "";
     const poster = this.dataset.poster ?? "";
 
-    // not natively focusable (custom elements aren't) - needed so clicking the video surface
-    // can move focus onto the player itself (see bindSurfaceEvents), which the preview panel
-    // uses to tell whether the arrow keys should seek or navigate between files
     this.tabIndex = -1;
 
     this.classList.add("pw-paused");
@@ -173,7 +148,6 @@ class PwPlayer extends HTMLElement {
   private bind() {
     const video = this.video;
 
-    // restore persisted volume state
     video.volume = Number(localStorage.getItem(VOLUME_KEY) ?? "1");
     video.muted = localStorage.getItem(MUTED_KEY) === "1";
     this.volume = video.volume;
@@ -182,9 +156,7 @@ class PwPlayer extends HTMLElement {
     video.addEventListener("loadedmetadata", () => {
       // some browsers don't fire `error` for a container whose video codec they can't
       // decode (prores .mov is the common case) - they just quietly report it as having no
-      // video track at all, indistinguishable from a real audio-only file... except a real
-      // audio-only file always carries a poster (see Explorer.astro/PreviewPanel.astro),
-      // and this one doesn't, so that's the signal to route it into the fallback instead
+      // video track at all
       if (!video.videoWidth && !this.dataset.poster && !this.fallbackAttempted) {
         void this.initFallback();
         return;
@@ -221,13 +193,10 @@ class PwPlayer extends HTMLElement {
       btn.addEventListener("click", () => this.setSpeed(Number(btn.dataset.speed)));
     }
 
-    // clicking the video surface toggles playback; double click toggles fullscreen (the
-    // canvas fallback surface gets the same treatment once/if it's created - see initFallback)
     this.bindSurfaceEvents(video);
 
     document.addEventListener("fullscreenchange", this.onFullscreenChange);
 
-    // auto-hide the control bar while a video is playing
     for (const evt of ["pointermove", "pointerdown"] as const) {
       this.addEventListener(evt, () => this.wakeControls());
     }
@@ -247,39 +216,26 @@ class PwPlayer extends HTMLElement {
   private setMode(mode: "video" | "audio") {
     this.setAttribute("mode", mode);
     if (mode === "audio") {
-      // fullscreen/pip make no sense without a picture
       this.$(".pw-fs").style.display = "none";
       this.$(".pw-pip").style.display = "none";
     }
   }
 
-  // the surrounding box (fancybox's .f-html slide, or the preview panel's [data-pw-box])
-  // defaults to a fixed 16:9; reshape it to the real media: video aspect ratio, or a
-  // compact card for audio
   private sizeBox() {
     const box = this.closest<HTMLElement>(".f-html, [data-pw-box]");
     if (!box) return;
 
     if (this.getAttribute("mode") === "audio") {
-      // drop the pre-metadata sizing hints (fancybox applied them as inline styles,
-      // which would beat the .pw-audio-box card layout)
       box.classList.add("pw-audio-box");
       box.style.aspectRatio = "";
       box.style.maxWidth = "";
       return;
     }
 
-    // this.canvas is guaranteed to exist here: sizeBox() only reaches this point (past the
-    // audio-mode early return) in fallback mode when there's a video track, which is exactly
-    // when initFallback creates the canvas
     const videoWidth = this.fallback ? this.canvas!.width : this.video.videoWidth;
     const videoHeight = this.fallback ? this.canvas!.height : this.video.videoHeight;
     box.style.aspectRatio = `${videoWidth} / ${videoHeight}`;
 
-    // in the preview panel, keep the box (and with it the control bar, which fills the box)
-    // spanning the panel's full width even for a narrow/portrait video - only its height
-    // shrinks to the video, via the max-height cap in PreviewPanel.astro's css, so the video
-    // pillarboxes inside instead of the whole player shrinking down to its width
     if (box.hasAttribute("data-pw-box")) {
       box.style.width = "";
       box.style.height = "";
@@ -291,17 +247,6 @@ class PwPlayer extends HTMLElement {
     box.style.width = heightConstrained ? "auto" : "";
     box.style.height = heightConstrained ? "" : "auto";
   }
-
-  // === decode/render fallback ===
-  //
-  // mirrors mediabunny's own media-player example: rather than re-encoding the whole file
-  // into a browser-playable container (which needs an encoder for the target codec and, for
-  // very large files, either buffers the whole result in memory or streams it to a scratch
-  // file before anything can play), decode frames/samples straight off the source and render
-  // them ourselves - a CanvasSink paints video frames onto <canvas>, an AudioBufferSink feeds
-  // samples into the Web Audio API. playback can start after the first frame decodes, memory
-  // use stays bounded by a small frame/sample pool regardless of file size, and only a decoder
-  // (never an encoder) is required for the source codec.
 
   private async initFallback() {
     this.fallbackAttempted = true;
@@ -315,11 +260,6 @@ class PwPlayer extends HTMLElement {
 
       this.input = new Input({ formats: ALL_FORMATS, source: new UrlSource(src) });
 
-      // don't just take the "primary" video track: many pro camera/NLE exports (this is
-      // common for prores .movs in particular) embed a separate single-frame poster/thumbnail
-      // track alongside the real footage, and mediabunny's primary-track pick can land on
-      // that thumbnail instead. scan every video track and use the first one that's both
-      // decodable and has more than one frame (a still image isn't "video", it's cover art)
       let videoTrack: Awaited<ReturnType<typeof this.input.getPrimaryVideoTrack>> = null;
       let sawUndecodableVideo = false;
       for (const track of await this.input.getVideoTracks()) {
@@ -341,9 +281,6 @@ class PwPlayer extends HTMLElement {
       if (audioTrack && (!(await audioTrack.getCodec()) || !(await audioTrack.canDecode()))) audioTrack = null;
 
       if (!videoTrack && !audioTrack) throw new Error("no decodable track");
-      // a decodable audio track alone isn't a substitute for a video track that failed - this
-      // is a "video" kind item, so an undecodable video track is a hard failure, not a
-      // silent downgrade to audio-only
       if (!videoTrack && sawUndecodableVideo) throw new Error("video track not decodable");
 
       const tracks = [videoTrack, audioTrack].filter((t): t is NonNullable<typeof t> => t !== null);
@@ -353,8 +290,6 @@ class PwPlayer extends HTMLElement {
         (await this.input.computeDuration(tracks, { skipLiveWait: true }));
       this.playbackTimeAtStart = this.firstTimestamp;
 
-      // the audio context doubles as the playback clock even for video-only files, so
-      // getPlaybackTime() below has a single consistent time source either way
       this.audioCtx = new AudioContext({ sampleRate: audioTrack ? await audioTrack.getSampleRate() : undefined });
       this.gainNode = this.audioCtx.createGain();
       this.gainNode.connect(this.audioCtx.destination);
@@ -364,7 +299,6 @@ class PwPlayer extends HTMLElement {
       this.audioSink = audioTrack ? new AudioBufferSink(audioTrack) : undefined;
 
       if (videoTrack) {
-        // lazily create the canvas surface only now that it's actually needed
         if (!this.canvas) {
           this.canvas = document.createElement("canvas");
           this.canvas.className = "pw-canvas";
@@ -378,7 +312,7 @@ class PwPlayer extends HTMLElement {
 
       this.fallback = true;
       this.setAttribute("data-engine", "fallback");
-      this.$(".pw-pip").style.display = "none"; // no captureStream()-based PiP for the canvas path
+      this.$(".pw-pip").style.display = "none";
       this.setMode(videoTrack ? "video" : "audio");
       this.sizeBox();
       this.$(".pw-dur").textContent = formatTime(this.fbDuration());
@@ -402,7 +336,6 @@ class PwPlayer extends HTMLElement {
     return this.endTimestamp - this.firstTimestamp;
   }
 
-  // playback position, in the same "seconds from zero" units the native <video> uses
   private fbCurrentTime(): number {
     if (!this.playing || !this.audioCtx) return this.playbackTimeAtStart - this.firstTimestamp;
     return this.playbackTimeAtStart - this.firstTimestamp + (this.audioCtx.currentTime - this.audioCtxStartTime) * this.rate;
@@ -427,8 +360,6 @@ class PwPlayer extends HTMLElement {
     }
   }
 
-  // runs every frame (plus a background-tab-safe interval) while in fallback mode; advances
-  // the canvas and progress bar to match the audio-context clock
   private fbLoop = (requestNext = true) => {
     if (this.fallback) {
       const t = this.fbCurrentTime();
@@ -452,7 +383,6 @@ class PwPlayer extends HTMLElement {
     if (requestNext) this.fbRafId = requestAnimationFrame(() => this.fbLoop());
   };
 
-  // iterates the video frame generator until it finds a frame still in the future
   private async fbAdvanceFrame() {
     const id = this.fbAsyncId;
     while (this.videoFrameIterator) {
@@ -469,8 +399,6 @@ class PwPlayer extends HTMLElement {
     }
   }
 
-  // schedules decoded audio buffers onto the audio context at the right wall-clock time,
-  // accounting for the current playback rate
   private async fbRunAudioIterator() {
     if (!this.audioSink || !this.audioCtx || !this.gainNode) return;
 
@@ -493,14 +421,12 @@ class PwPlayer extends HTMLElement {
       if (startTime >= this.audioCtx.currentTime) {
         node.start(startTime);
       } else {
-        // already past due - play only the remaining audible tail
         node.start(this.audioCtx.currentTime, (this.audioCtx.currentTime - startTime) * this.rate);
       }
 
       this.queuedAudioNodes.add(node);
       node.onended = () => this.queuedAudioNodes.delete(node);
 
-      // don't decode too far ahead of playback
       if (relativeTimestamp - this.fbCurrentTime() >= 1) {
         await new Promise<void>(resolve => {
           const id = setInterval(() => {
@@ -547,7 +473,6 @@ class PwPlayer extends HTMLElement {
     this.renderPlayState();
   }
 
-  // seconds are in the same "from zero" units as fbCurrentTime()/the native video's currentTime
   private async fbSeek(seconds: number) {
     const wasPlaying = this.playing;
     if (wasPlaying) this.fbPause();
@@ -581,8 +506,6 @@ class PwPlayer extends HTMLElement {
     this.queuedAudioNodes.clear();
     void this.audioCtx?.close();
   }
-
-  // === end decode/render fallback ===
 
   private togglePlay() {
     if (this.fallback) {
@@ -660,7 +583,7 @@ class PwPlayer extends HTMLElement {
   }
 
   private renderBuffered() {
-    if (this.fallback) return; // no buffered-ranges concept for the decode/render fallback
+    if (this.fallback) return;
     const { buffered, duration } = this.video;
     if (!duration || buffered.length === 0) return;
     this.$(".pw-buf").style.width = `${(buffered.end(buffered.length - 1) / duration) * 100}%`;
@@ -691,8 +614,6 @@ class PwPlayer extends HTMLElement {
       seek.setPointerCapture(e.pointerId);
 
       if (this.fallback) {
-        // restarting decode on every pointer event would be far too expensive - only
-        // preview the time while dragging, and seek for real on release (see pointerup)
         if (this.playing) this.fbPause();
         this.renderProgress(timeAt(e));
       } else {
@@ -734,9 +655,6 @@ class PwPlayer extends HTMLElement {
     }, 2500);
   }
 
-  // only the player on the currently shown lightbox slide responds to the keyboard - but
-  // outside of fancybox (i.e. the preview panel, which only ever hosts one player at a time)
-  // there's no slide to check, so it's active by default
   private isActive(): boolean {
     const slide = this.closest(".fancybox__slide");
     return slide ? slide.classList.contains("is-selected") : true;
@@ -760,7 +678,7 @@ class PwPlayer extends HTMLElement {
     };
 
     const action = actions[e.key];
-    if (!action) return; // escape & friends stay with fancybox
+    if (!action) return;
 
     // fancybox binds arrow keys to slide navigation - the player wins while it's shown
     e.preventDefault();

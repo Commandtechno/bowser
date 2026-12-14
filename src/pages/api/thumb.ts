@@ -36,8 +36,6 @@ export const GET: APIRoute = async ({ url, locals }) => {
     return new Response(null, { status: 404 });
   }
 
-  // extraction and encoding are both fallible in the same way (corrupt/unsupported source
-  // media) - either one falls back to the file-type icon rather than surfacing an error
   const buffer = await getCachedDerivative({
     sourcePath,
     cachePath: thumbPath,
@@ -51,7 +49,6 @@ export const GET: APIRoute = async ({ url, locals }) => {
   });
 };
 
-// admin only: clears the whole thumbnail/preview cache - everything regenerates on demand
 export const DELETE: APIRoute = async ({ locals }) => {
   const denied = requireAdmin(locals);
   if (denied) return denied;

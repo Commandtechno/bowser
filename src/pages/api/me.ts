@@ -14,7 +14,6 @@ import { isSyntaxTheme } from "../../lib/themes";
 
 export const GET: APIRoute = async ({ locals }) => json(200, { user: locals.user });
 
-// updates the signed-in user's own settings; all fields optional
 export const PATCH: APIRoute = async ({ request, locals }) => {
   const user = locals.user!;
 

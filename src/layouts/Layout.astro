@@ -5,8 +5,6 @@ interface Props {
 
 const { title } = Astro.props;
 
-// per-user accent color; the value is validated as #rrggbb before it ever reaches the db
-// rendered onto <html> as data-* attributes, read back by src/lib/clientSession.ts
 const user = Astro.locals.user;
 const accent = user?.accentColor;
 ---
@@ -75,8 +73,6 @@ const accent = user?.accentColor;
     color: lightgray;
   }
 
-  /* context menu - built as plain DOM nodes by lib/contextMenu.ts, so these rules
-     must stay unscoped to apply */
   .ctx-menu {
     position: fixed;
     z-index: 1000;
@@ -132,8 +128,6 @@ const accent = user?.accentColor;
     background-color: var(--tertiary);
   }
 
-  /* toast notifications - see lib/toast.ts. --upload-panel-h (kept in sync by
-     UploadPanel.astro) pushes these up above the upload status panel while it's visible */
   .toast-container {
     position: fixed;
     z-index: 1100;
@@ -173,8 +167,6 @@ const accent = user?.accentColor;
     border-left-color: #ff6b81;
   }
 
-  /* confirm dialog - built as a plain DOM node by lib/confirmDialog.ts, so these rules must
-     stay unscoped to apply */
   .confirm-dialog {
     width: min(400px, 92vw);
     background-color: var(--secondary);

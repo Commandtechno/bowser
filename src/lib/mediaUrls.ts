@@ -1,7 +1,3 @@
-// per-file url/kind computation shared by the lightbox grid (Explorer.astro) and the
-// side-panel preview (PreviewPanel.astro) - keeps both in sync on how each media kind
-// is actually viewed vs downloaded
-
 import type { TFileEntry } from "./media";
 import { classifyMedia, type MediaKind } from "./mediaKind";
 
@@ -13,8 +9,6 @@ export type TMediaUrls = {
   viewUrl: string;
   isCode: boolean;
   isPdf: boolean;
-  // kinds that can't be viewed as the file itself (raw sensor data, code, pdf) - the
-  // original file is still offered as a separate download
   indirect: boolean;
 };
 

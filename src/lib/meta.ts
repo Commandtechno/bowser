@@ -5,9 +5,6 @@ import type { MediaKind } from "./mediaKind";
 
 export type TMetaField = { label: string; value: string };
 
-// concise, human-readable metadata for the preview side panel - curated subset of what
-// exiftool/ffprobe report, not the full dump
-
 const runExiftoolFields = async (path: string, tags: string[], labels: Record<string, string>): Promise<TMetaField[]> => {
   const buf = await exiftoolCapture(["-json", ...tags.map(t => `-${t}`), path]);
   const [data] = JSON.parse(buf.toString("utf8")) as Record<string, unknown>[];
@@ -91,8 +88,6 @@ export const getMediaMeta = async (path: string): Promise<TMetaField[]> => {
 
   const format = data.format ?? {};
   const streams = data.streams ?? [];
-  // an mp3/flac's embedded cover art shows up as its own "video" stream (mjpeg, usually with
-  // a nonsense frame rate) - only treat it as video if it isn't just attached artwork
   const video = streams.find(s => s.codec_type === "video" && !s.disposition?.attached_pic);
   const audio = streams.find(s => s.codec_type === "audio");
 
@@ -134,7 +129,6 @@ export const getMeta = async (kind: MediaKind, path: string): Promise<TMetaField
     if (kind === "pdf") return await getPdfMeta(path);
     return [];
   } catch {
-    // missing binary, corrupt file, unsupported format, etc. - just show nothing extra
     return [];
   }
 };

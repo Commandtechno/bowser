@@ -2,8 +2,6 @@ import { sql } from "drizzle-orm";
 import { blob, customType, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { DEFAULT_ROLE, type TRole } from "../roles";
 
-// sqlite has no case-insensitive text type - the collation has to ride along in the column
-// type, so lookups and the unique index below both ignore case
 const textNoCase = customType<{ data: string }>({ dataType: () => "text COLLATE NOCASE" });
 
 export const users = sqliteTable(
@@ -13,9 +11,6 @@ export const users = sqliteTable(
     username: textNoCase("username").notNull(),
     passwordHash: text("password_hash").notNull(),
     role: text("role").$type<TRole>().notNull().default(DEFAULT_ROLE),
-    // "/"-joined path relative to ROOT_DIR that this user is confined to (browsing, uploads,
-    // share creation, everything) - null means unrestricted. Only meaningful for non-admin
-    // roles; admins are always unrestricted, see src/pages/api/users.ts
     homeDir: text("home_dir"),
     accentColor: text("accent_color").notNull().default("#00ffc1"),
     syntaxTheme: text("syntax_theme").notNull().default("github-dark"),
@@ -59,10 +54,6 @@ export const shareLinks = sqliteTable(
   table => [index("idx_share_links_created_by").on(table.createdBy), index("idx_share_links_expires_at").on(table.expiresAt)]
 );
 
-// create_folder/upload/move: undoing them soft-deletes/moves the path back. delete: a trash
-// entry while undoneAt/purgedAt are both unset - detail.trashId names its folder under
-// ROOT_DIR/.trash. restore: the inverse of a delete. purge: emptying trash, terminal (never
-// itself undoable). See src/lib/auditLog.ts for the per-action `detail` JSON shapes.
 export const AUDIT_ACTIONS = ["create_folder", "upload", "move", "delete", "restore", "purge"] as const;
 export type TAuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -75,10 +66,10 @@ export const auditLog = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     action: text("action").$type<TAuditAction>().notNull(),
     path: text("path").notNull(),
-    detail: text("detail"), // JSON, shape depends on `action` - see src/lib/auditLog.ts
+    detail: text("detail"),
     undoneAt: integer("undone_at"),
     undoneBy: integer("undone_by").references(() => users.id),
-    purgedAt: integer("purged_at"), // only ever set on `delete` rows
+    purgedAt: integer("purged_at"),
     purgedBy: integer("purged_by").references(() => users.id),
     createdAt: integer("created_at")
       .notNull()

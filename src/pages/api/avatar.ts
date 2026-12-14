@@ -6,7 +6,6 @@ import { getAvatar, updateUser } from "../../lib/users";
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const AVATAR_SIZE = 128;
 
-// any signed-in user can view any avatar (they're shown in the admin user list)
 export const GET: APIRoute = async ({ url }) => {
   const id = Number(url.searchParams.get("id"));
   if (!Number.isInteger(id)) return new Response(null, { status: 400 });
@@ -19,7 +18,6 @@ export const GET: APIRoute = async ({ url }) => {
   });
 };
 
-// upload/replace your own profile picture
 export const POST: APIRoute = async ({ request, locals }) => {
   const user = locals.user!;
 
@@ -37,7 +35,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let webp: Buffer;
   try {
     webp = await sharp(Buffer.from(await file.arrayBuffer()))
-      .rotate() // respect EXIF orientation
+      .autoOrient()
       .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: "cover" })
       .webp({ quality: 85 })
       .toBuffer();

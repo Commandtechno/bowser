@@ -25,7 +25,6 @@
   let source: TMoveSource | null = null;
   let selected: string[] | null = null;
 
-  // moving a folder into itself or one of its own descendants isn't a valid destination
   const isDisallowed = (path: string[]): boolean =>
     !!source && source.isDir && isPathWithin(path, [...source.currentPath, source.name]);
 
@@ -53,8 +52,6 @@
     }
   };
 
-  // cache/expanded are reset on every open since the tree may have changed since the dialog
-  // was last shown
   const { cache, expanded, load, renderChildren } = createDirTree((name, childPath) => {
     const disallowed = isDisallowed(childPath);
     return html`<button
@@ -197,9 +194,6 @@
 </style>
 
 <style is:global>
-  /* the tree is rendered client-side via lit-html, so these rules target elements Astro
-     never sees at compile time - they must stay unscoped to apply (same approach as
-     Sidebar.astro's own tree) */
   #move-tree details {
     margin: 0;
   }

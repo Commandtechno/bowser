@@ -1,7 +1,3 @@
-// action logging + the trash/revert engine - pairs media.ts (the actual filesystem layer)
-// with the audit_log table. API routes call the functions here rather than media.ts directly for anything mutating,
-// so every create/upload/move/delete is logged in the same transaction-of-intent as the fs op.
-
 import { and, desc, eq, getTableColumns, gt, isNull, lt, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { randomUUID } from "node:crypto";
@@ -24,9 +20,6 @@ import { nowS } from "./time";
 const undoneByUser = alias(users, "undone_by_user");
 const purgedByUser = alias(users, "purged_by_user");
 
-// every read joins in usernames directly (rather than leaving the client to resolve user ids)
-// since the audit log/trash are viewable by readonly accounts too, who can't hit the
-// admin-only /api/users to look names up themselves
 const auditLogQuery = () =>
   db
     .select({
@@ -42,8 +35,6 @@ const auditLogQuery = () =>
 
 export type TAuditLogRow = Awaited<ReturnType<typeof auditLogQuery>>[number];
 
-// trashRoot: which drive's .trash the entry went to (see trashRootFor) - absent on rows
-// from before ROOT_DIR could span drives, which all used ROOT_DIR's own
 export type TDeleteDetail = { trashId: string; trashRoot?: string; isDir: boolean; size: number | null };
 type TMoveDetail = { from: string; to: string };
 type TRestoreDetail = { trashId: string; fromLogId: number; restoredPath: string };
@@ -77,32 +68,22 @@ const markPurged = async (id: number, userId: number): Promise<void> => {
   await db.update(auditLog).set({ purgedAt: nowS(), purgedBy: userId }).where(eq(auditLog.id, id));
 };
 
-// ---- reads, viewable by every signed-in user (History/Trash tabs) ----
-
-// newest-first, cursor-paginated for the settings History tab
 export const listAuditLogRows = (opts: { beforeId?: number; limit: number }): Promise<TAuditLogRow[]> =>
   auditLogQuery()
     .where(opts.beforeId !== undefined ? lt(auditLog.id, opts.beforeId) : undefined)
     .orderBy(desc(auditLog.id))
     .limit(opts.limit);
 
-// currently-trashed items: deletes that haven't been restored or permanently purged
 export const listActiveTrash = (): Promise<TAuditLogRow[]> =>
   auditLogQuery()
     .where(and(eq(auditLog.action, "delete"), isNull(auditLog.undoneAt), isNull(auditLog.purgedAt)))
     .orderBy(desc(auditLog.id));
 
-// active (not yet undone, and not a terminal purge) rows newer than `id`, newest-first -
-// the "everything that happened after this point" set that a revert-to-here cascade walks
 const listAuditLogAfter = (id: number): Promise<TAuditLogRow[]> =>
   auditLogQuery()
     .where(and(gt(auditLog.id, id), isNull(auditLog.undoneAt), ne(auditLog.action, "purge")))
     .orderBy(desc(auditLog.id));
 
-// restricted users (see users.homeDir) only see rows that touch their own home dir - every
-// path-shaped field (the top-level `path`, plus move/restore's detail fields) is translated
-// to be relative to their home, and rows that don't intersect it at all are dropped. Admins
-// are always unrestricted (homeDir null), so this is a no-op for them
 export const scopeAuditRows = (rows: TAuditLogRow[], homeDir: string | null): TAuditLogRow[] => {
   if (!homeDir) return rows;
 
@@ -125,8 +106,6 @@ export const scopeAuditRows = (rows: TAuditLogRow[], homeDir: string | null): TA
   return scoped;
 };
 
-// ---- plain logging, called by API routes right after the corresponding media.ts op succeeds ----
-
 export const logCreateFolder = (userId: number, path: string): Promise<number> => insert(userId, "create_folder", path, null);
 
 export const logUpload = (userId: number, path: string, size: number): Promise<number> =>
@@ -135,10 +114,6 @@ export const logUpload = (userId: number, path: string, size: number): Promise<n
 export const logMove = (userId: number, from: string, to: string): Promise<number> =>
   insert(userId, "move", to, { from, to } satisfies TMoveDetail);
 
-// ---- trash: soft-delete / restore / purge ----
-
-// moves `path` into its drive's trash dir under a fresh uuid and logs a `delete` row - used both by
-// DELETE /api/entry and as the inverse of create_folder/upload/restore during a revert
 export const softDelete = async (userId: number, path: string): Promise<number> => {
   const targetPath = resolveInDir(ROOT_DIR, path);
   if (targetPath === ROOT_DIR) throw new InvalidPathError("cannot delete the root directory");
@@ -160,9 +135,6 @@ export const softDelete = async (userId: number, path: string): Promise<number> 
   } satisfies TDeleteDetail);
 };
 
-// restores a specific `delete` log entry back to (as close as possible to) its original path -
-// the parent dir is recreated if it no longer exists, and the destination gets a
-// uniqueName()-style " (2)" suffix if something now occupies the original spot
 export const restoreFromTrash = async (userId: number, logId: number): Promise<{ newLogId: number; path: string }> => {
   const row = await getAuditLogRow(logId);
   if (!row || row.action !== "delete") throw new NotRevertibleError("not a trash entry");
@@ -188,7 +160,6 @@ export const restoreFromTrash = async (userId: number, logId: number): Promise<{
   return { newLogId, path: restoredPath };
 };
 
-// permanently deletes one trashed entry - terminal, never itself revertible
 export const purgeTrashEntry = async (userId: number, logId: number): Promise<number> => {
   const row = await getAuditLogRow(logId);
   if (!row || row.action !== "delete") throw new NotRevertibleError("not a trash entry");
@@ -207,10 +178,6 @@ export const purgeAllTrash = async (userId: number): Promise<number> => {
   return rows.length;
 };
 
-// ---- revert engine ----
-
-// undoes a single log entry by performing its inverse operation, then marks it undone and
-// records the inverse as a new log row - so the log stays an honest, append-only trail
 export const revertEntry = async (userId: number, logId: number): Promise<number> => {
   const row = await getAuditLogRow(logId);
   if (!row) throw new NotRevertibleError("not found");
@@ -248,8 +215,6 @@ export const revertEntry = async (userId: number, logId: number): Promise<number
 
 export type TRevertResult = { reverted: number[]; failedAt?: { id: number; error: string } };
 
-// "revert to any point" - undoes everything that happened after `targetLogId`, newest-first,
-// stopping at the first failure so the log always reflects a coherent, in-order rewind
 export const revertToPoint = async (userId: number, targetLogId: number): Promise<TRevertResult> => {
   const rows = await listAuditLogAfter(targetLogId);
   const reverted: number[] = [];

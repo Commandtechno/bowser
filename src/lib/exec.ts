@@ -1,7 +1,5 @@
 import { spawn } from "node:child_process";
 
-// runs a system binary and captures its stdout as a buffer; rejects on non-zero exit
-// (used to shell out to ffmpeg/exiftool, which are expected to already be installed - see requirements.txt)
 export const runCapture = (cmd: string, args: string[]): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });

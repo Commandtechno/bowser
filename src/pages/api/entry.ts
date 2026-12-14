@@ -4,8 +4,6 @@ import { json } from "../../lib/http";
 import { canWrite } from "../../lib/roles";
 import { absToRootRel, EntryExistsError, InvalidPathError, moveEntry, resolveInDir, rootDirFor } from "../../lib/media";
 
-// soft-deletes a file or folder (recursively) - moved into trash, not actually removed;
-// see src/lib/auditLog.ts
 export const DELETE: APIRoute = async ({ url, locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
 
@@ -25,8 +23,6 @@ export const DELETE: APIRoute = async ({ url, locals }) => {
   return json(200, { ok: true });
 };
 
-// renames or moves a file or folder - "to" is the full destination path, so a plain
-// rename is just "to" sharing the same parent as "path"
 export const PATCH: APIRoute = async ({ request, locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
 
@@ -40,8 +36,6 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   let rootRelTo: string;
   try {
     const root = rootDirFor(locals.user);
-    // resolved (and validated as staying within the user's scope) before the move happens,
-    // since "path" no longer exists at its old spot to re-resolve afterwards
     rootRelFrom = absToRootRel(resolveInDir(root, path));
     rootRelTo = absToRootRel(resolveInDir(root, to));
     await moveEntry(root, path, to);

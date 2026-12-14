@@ -58,7 +58,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   return json(200, { user });
 };
 
-// admin actions on another user: reset password and/or change role
 export const PATCH: APIRoute = async ({ request, locals }) => {
   const denied = requireAdmin(locals);
   if (denied) return denied;
@@ -80,14 +79,13 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
     if (!validatePassword(password))
       return json(400, { error: `password must be at least ${MIN_PASSWORD_LEN} characters` });
     await updateUser(id, { passwordHash: await hashPassword(password) });
-    await invalidateUserSessions(id); // force re-login everywhere with the new password
+    await invalidateUserSessions(id);
   }
 
   if (role !== undefined) {
     if (!isValidRole(role)) return json(400, { error: `role must be one of ${ROLES.join(", ")}` });
     if (id === locals.user!.id) return json(400, { error: "cannot change your own role" });
     await updateUser(id, { role });
-    // becoming admin always lifts any restriction - admins are never restricted to a folder
     if (role === "admin" && homeDir === undefined && existing.homeDir) await updateUser(id, { homeDir: null });
   }
 
@@ -119,6 +117,6 @@ export const DELETE: APIRoute = async ({ url, locals }) => {
   if (!Number.isInteger(id) || !(await getUserById(id))) return json(404, { error: "no such user" });
   if (id === locals.user!.id) return json(400, { error: "cannot delete yourself" });
 
-  await deleteUser(id); // sessions cascade
+  await deleteUser(id);
   return json(200, { ok: true });
 };

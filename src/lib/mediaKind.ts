@@ -1,29 +1,23 @@
-// pure classification, no node/server imports - safe to use from client-side scripts too
-
-// extensions sharp can read to produce a thumbnail directly
 const NATIVE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "tif", "tiff", "svg"]);
 
-// camera raw formats - thumbnailed/previewed via their embedded preview (see lib/preview.ts)
 const RAW_EXTENSIONS = new Set([
-  "rwl", // Leica
+  "rwl",
   "cr2",
-  "cr3", // Canon
-  "nef", // Nikon
-  "arw", // Sony
-  "dng", // Adobe / various
-  "rw2", // Panasonic
-  "orf", // Olympus
-  "raf", // Fujifilm
-  "srw", // Samsung
-  "pef" // Pentax
+  "cr3",
+  "nef",
+  "arw",
+  "dng",
+  "rw2",
+  "orf",
+  "raf",
+  "srw",
+  "pef"
 ]);
 
 const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "mkv", "avi"]);
 
 const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "aiff", "opus"]);
 
-// text formats previewed with syntax highlighting (see pages/api/code.ts) - maps extension
-// to a shiki language id; "text" renders with no highlighting but still gets a viewer
 const CODE_LANGUAGES: Record<string, string> = {
   js: "javascript",
   mjs: "javascript",
@@ -97,8 +91,6 @@ export const classifyMedia = (filename: string): MediaKind => {
 
 export const codeLangOf = (filename: string): string => CODE_LANGUAGES[extOf(filename)] ?? "text";
 
-// maps extensions to one of the icons in public/filetypes/ - used as a fallback
-// when we can't (or shouldn't) render an actual thumbnail
 const EXTENSION_ICONS: Record<string, string> = {
   pdf: "acrobat",
 
@@ -143,7 +135,6 @@ const EXTENSION_ICONS: Record<string, string> = {
   yml: "webcode",
   md: "webcode",
 
-  // image formats browsers/sharp can't render directly, but aren't camera raw
   heic: "image",
   heif: "image",
   bmp: "image",

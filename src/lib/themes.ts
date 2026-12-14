@@ -1,4 +1,3 @@
-// curated set of shiki bundled themes offered in settings; api/code.ts only accepts these
 export const SYNTAX_THEMES: { id: string; label: string }[] = [
   { id: "github-dark", label: "GitHub Dark" },
   { id: "github-light", label: "GitHub Light" },
@@ -24,5 +23,4 @@ export const SYNTAX_THEMES: { id: string; label: string }[] = [
 export const isSyntaxTheme = (id: unknown): id is string =>
   typeof id === "string" && SYNTAX_THEMES.some(t => t.id === id);
 
-// accent presets shown as swatches in settings
 export const ACCENT_PRESETS = ["#00ffc1", "#ff6b81", "#ffd166", "#7aa2f7", "#c792ea", "#7fdb6a", "#ff9e64", "#f4f4f5"];

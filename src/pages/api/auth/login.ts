@@ -1,9 +1,8 @@
 import type { APIRoute } from "astro";
-import { burnVerify, createSession, setSessionCookie, validateUsername, verifyPassword } from "../../../lib/auth";
+import { verifyDummyForTiming, createSession, setSessionCookie, validateUsername, verifyPassword } from "../../../lib/auth";
 import { json } from "../../../lib/http";
 import { getUserWithHash } from "../../../lib/users";
 
-// naive in-memory brute-force throttle: 5 bad tries per username locks it for 60s
 const FAIL_LIMIT = 5;
 const LOCKOUT_MS = 60_000;
 const failures = new Map<string, { count: number; lockedUntil: number }>();
@@ -22,7 +21,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return json(429, { error: `too many attempts - try again in ${Math.ceil((entry.lockedUntil - Date.now()) / 1000)}s` });
 
   const found = await getUserWithHash(username);
-  const ok = found ? await verifyPassword(found.passwordHash, password) : await burnVerify();
+  const ok = found ? await verifyPassword(found.passwordHash, password) : await verifyDummyForTiming();
 
   if (!ok || !found) {
     const next = { count: (entry?.count ?? 0) + 1, lockedUntil: 0 };

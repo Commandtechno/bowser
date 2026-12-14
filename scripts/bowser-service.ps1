@@ -1,5 +1,3 @@
-# runs bowser on 127.0.0.1:$PORT and exposes it to the tailnet via `tailscale serve` -
-# launched at boot by the scheduled task scripts/install-service.ps1 registers
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path $PSScriptRoot -Parent
@@ -18,7 +16,6 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
 $logDir = Join-Path $root ".bowser\logs"
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir "service.log"
-# a log line is never worth taking the service down for
 function Write-Log($message) { Add-Content $log "[$(Get-Date -Format s)] $message" -ErrorAction SilentlyContinue }
 
 # native output goes through cmd's redirection - a transcript doesn't capture it, and piping
@@ -30,14 +27,10 @@ function Invoke-Logged($command) {
 
 Write-Log "starting"
 
-# rebuild on every start so the service always serves the checked-out code - skips
-# `astro check` (the `build` script) since a type error shouldn't keep the server down
 $code = Invoke-Logged "pnpm exec astro build"
 if ($code -ne 0) { Write-Log "astro build failed ($code)"; exit $code }
 
-# serve config persists inside tailscaled, so this is idempotent; it's re-applied each boot
-# in case it was reset. non-fatal: bowser still runs locally if tailscale is down. bounded
-# because it blocks forever (printing an enable link) while Serve is off for the tailnet
+# bounded: `tailscale serve` blocks forever (printing an enable link) while Serve is off for the tailnet
 $serve = Start-Process tailscale -ArgumentList "serve", "--bg", "--https=443", "http://127.0.0.1:$port" `
   -NoNewWindow -PassThru
 if (-not $serve.WaitForExit(30000)) {

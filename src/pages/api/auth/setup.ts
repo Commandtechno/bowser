@@ -10,7 +10,6 @@ import {
 import { json } from "../../../lib/http";
 import { countUsers, createUser } from "../../../lib/users";
 
-// creates the first (admin) account; only available while the users table is empty
 export const POST: APIRoute = async ({ request, cookies }) => {
   if ((await countUsers()) > 0) return json(403, { error: "setup already completed" });
 

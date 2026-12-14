@@ -46,7 +46,6 @@ const { dirs: rootDirs } = await listDir(rootDirFor(Astro.locals.user), "");
     updateActive();
   };
 
-  // lazily expand every ancestor of the current path so the active item is always visible
   const ensureExpanded = async (path: string[]) => {
     const acc: string[] = [];
     for (const seg of path) {
@@ -58,8 +57,6 @@ const { dirs: rootDirs } = await listDir(rootDirFor(Astro.locals.user), "");
     renderTree();
   };
 
-  // a folder was created/deleted/renamed/moved somewhere - refresh any cached listing for
-  // its parent (root's key "" is always "loaded", everything else only if expanded)
   window.addEventListener("fsChanged", e => {
     const { parents } = (e as CustomEvent<{ parents: string[] }>).detail;
     for (const key of parents) {
@@ -104,8 +101,6 @@ const { dirs: rootDirs } = await listDir(rootDirFor(Astro.locals.user), "");
 </style>
 
 <style is:global>
-  /* the tree contents are rendered client-side via lit-html, so these rules target
-     elements Astro never sees at compile time - they must stay unscoped to apply */
   .tree details {
     margin: 0;
   }

@@ -1,16 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { runCapture } from "./exec";
 
-// a pool of persistent `exiftool -stay_open` processes. exiftool is a perl script whose
-// interpreter startup (~150-300ms) dwarfs the actual work of reading an embedded preview,
-// so instead of one spawn per call each worker is started once and fed commands over stdin
-// (exiftool's -@ argfile protocol), one at a time; output on stdout is delimited by a
-// numbered {readyN} marker
 const POOL_SIZE = 3;
 
-// an idle worker's process is shut down after this long and respawned on demand - keeps a
-// quiet server from pinning perl interpreters forever, and means the pool a dev-server
-// module reload leaves behind (which never gets another job) cleans itself up
 const IDLE_MS = 60_000;
 
 type TJob = {
@@ -60,7 +52,6 @@ class Worker {
     proc.stderr!.on("data", (chunk: Buffer) => (this.stderr += chunk));
     proc.on("error", err => this.finish(null, err));
     proc.on("close", () => {
-      // an idle-killed process can close after its replacement has already been spawned
       if (this.proc !== proc) return;
       this.proc = null;
       this.finish(null, new Error("exiftool exited unexpectedly"));
@@ -72,8 +63,6 @@ class Worker {
   private onData(chunk: Buffer): void {
     if (!this.job) return;
     this.chunks.push(chunk);
-    // the marker can straddle a chunk boundary, so match against a small rolling tail
-    // rather than re-concatenating the whole (potentially tens-of-MB) output every chunk
     this.tail = Buffer.concat([this.tail, chunk]).subarray(-(this.marker.length + 8));
     if (!this.tail.includes(this.marker)) return;
 
@@ -108,8 +97,6 @@ const pool = {
   seq: 0
 };
 
-// stay_open workers also exit on their own when stdin hits EOF (parent death), this
-// just makes shutdown prompt
 process.once("exit", () => pool.workers.forEach(w => w.kill()));
 
 const pump = (): void => {
@@ -120,7 +107,6 @@ const pump = (): void => {
   }
 };
 
-// runs one exiftool command through the persistent pool and resolves with its stdout.
 // The argfile protocol is line-based, so args containing newlines (legal in filenames,
 // if unhinged) fall back to a one-shot spawn
 export const exiftoolCapture = (args: string[]): Promise<Buffer> => {

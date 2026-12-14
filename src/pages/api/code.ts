@@ -5,10 +5,7 @@ import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia, codeLangOf } from "../../lib/mediaKind";
 import { isSyntaxTheme } from "../../lib/themes";
 
-// serves a syntax-highlighted HTML page for a text/code file - shown in an iframe by the lightbox
-
-// highlighting more than this is slow and unreadable anyway; longer files are truncated
-const MAX_BYTES = 512 * 1024;
+const MAX_HIGHLIGHT_BYTES = 512 * 1024;
 
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -35,11 +32,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
   }
   if (!sourceStat.isFile()) return new Response(null, { status: 404 });
 
-  const truncated = sourceStat.size > MAX_BYTES;
+  const truncated = sourceStat.size > MAX_HIGHLIGHT_BYTES;
   const handle = await open(sourcePath);
   let code: string;
   try {
-    const buffer = Buffer.alloc(Math.min(sourceStat.size, MAX_BYTES));
+    const buffer = Buffer.alloc(Math.min(sourceStat.size, MAX_HIGHLIGHT_BYTES));
     await handle.read(buffer, 0, buffer.length, 0);
     code = buffer.toString("utf-8");
   } finally {
@@ -74,7 +71,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       body {
         margin: 0;
         min-height: 100%;
-        background-color: ${bg}; /* theme background */
+        background-color: ${bg};
       }
       pre.shiki {
         margin: 0;
@@ -85,7 +82,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         line-height: 1.5;
         tab-size: 4;
       }
-      /* line numbers - shiki wraps each line in a span.line */
+      /* shiki wraps each line in a span.line */
       pre.shiki code {
         counter-reset: line;
       }
@@ -109,12 +106,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
     </style>
   </head>
   <body>
-    ${highlighted}${truncated ? `<div class="truncated">… truncated (showing first ${MAX_BYTES / 1024} KiB) - download for the full file</div>` : ""}
+    ${highlighted}${truncated ? `<div class="truncated">… truncated (showing first ${MAX_HIGHLIGHT_BYTES / 1024} KiB) - download for the full file</div>` : ""}
   </body>
 </html>`;
 
   return new Response(page, {
-    // no-cache (not max-age): the page depends on the viewer's syntax theme, which can change any time
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-cache" }
   });
 };

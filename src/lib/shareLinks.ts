@@ -6,15 +6,14 @@ import { nowS } from "./time";
 
 export type TShareLink = typeof shareLinks.$inferSelect & { createdByUsername: string };
 
-// every read joins in the creator's username, so the client never has to resolve user ids
 const shareLinkQuery = () =>
   db
     .select({ ...getTableColumns(shareLinks), createdByUsername: users.username })
     .from(shareLinks)
     .innerJoin(users, eq(users.id, shareLinks.createdBy));
 
-export const MIN_DURATION_S = 60; // 1 minute
-export const MAX_DURATION_S = 10 * 365 * 24 * 60 * 60; // 10 years - a generous ceiling, not "forever"
+export const MIN_DURATION_S = 60;
+export const MAX_DURATION_S = 10 * 365 * 24 * 60 * 60;
 
 export const isValidDuration = (durationSeconds: unknown): durationSeconds is number =>
   typeof durationSeconds === "number" &&
@@ -37,7 +36,6 @@ export const getShareLink = async (token: string): Promise<TShareLink | null> =>
 
 export const isShareLinkExpired = (link: TShareLink): boolean => link.expiresAt <= nowS();
 
-// sorted newest-first; expired links are included only when asked for
 export const listShareLinks = (includeExpired: boolean): Promise<TShareLink[]> =>
   shareLinkQuery()
     .where(includeExpired ? undefined : gt(shareLinks.expiresAt, nowS()))
@@ -47,8 +45,5 @@ export const deleteShareLink = async (token: string): Promise<void> => {
   await db.delete(shareLinks).where(eq(shareLinks.token, token));
 };
 
-// joins a subpath the visitor asked for onto the shared folder's own path - the combined
-// string still goes through media.ts's resolveInDir/listDir, which reject any ".."/"."
-// segment anywhere in it, so this can't be used to climb back out of the shared folder
 export const resolveSharePath = (sharePath: string, subPath: string): string =>
   [...sharePath.split("/").filter(Boolean), ...subPath.split("/").filter(Boolean)].join("/");

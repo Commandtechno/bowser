@@ -30,14 +30,9 @@
   const $media = document.getElementById("panel-media")!;
   const $meta = document.getElementById("panel-meta")!;
 
-  // bumped on every render so a slow /api/meta response for an item the user already
-  // navigated away from can't clobber the metadata currently on screen
   let metaRequestId = 0;
 
   const renderMedia = (urls: TMediaUrls, fileName: string) => {
-    // always tear down first rather than let lit-html try to reuse the previous element:
-    // pw-player only builds itself once (in connectedCallback), so reusing one across two
-    // different sources would leave it showing the old file
     render(nothing, $media);
 
     if (urls.kind === "video" || urls.kind === "audio") {
@@ -51,10 +46,6 @@
     } else if (urls.isPdf || urls.isCode) {
       render(html`<iframe src=${urls.viewUrl} title=${fileName}></iframe>`, $media);
     } else {
-      // thumbUrl is already sitting in the browser cache (the grid rendered it for this
-      // same file), so it paints instantly and holds the box's size - the full-res image
-      // is stacked on top, absolutely positioned so it can't affect that size, and fades
-      // in once loaded instead of popping in over a blank box
       render(
         html`<div class="pw-img-box">
           <img class="pw-img-thumb" src=${urls.thumbUrl} alt="" aria-hidden="true" />
@@ -69,8 +60,6 @@
     }
   };
 
-  // always-visible size/date row, plus whatever async status/fields go underneath it -
-  // rendered together in one call each time so there's a single source of truth for $meta
   const renderMeta = (file: TFileEntry, below: unknown) =>
     render(
       html`<div class="meta-basics"><span>${humanSize(file.size)}</span><span>${humanDate(file.mtime)}</span></div>
@@ -91,7 +80,7 @@
       fields = [];
     }
 
-    if (requestId !== metaRequestId) return; // a different item is showing now
+    if (requestId !== metaRequestId) return;
 
     renderMeta(
       file,
@@ -129,21 +118,11 @@
   $prev.addEventListener("click", () => stepPreview(-1));
   $next.addEventListener("click", () => stepPreview(1));
 
-  // a video counts as "engaged" once it's been clicked into (pw-player focuses itself - see
-  // bindSurfaceEvents in lib/player.ts) or fullscreened - at that point the arrow keys should
-  // seek within it rather than jump files, same as it already works in the lightbox
   const isPlayerEngaged = (): boolean => {
     const player = $media.querySelector("pw-player");
     return !!player && (document.fullscreenElement === player || player.contains(document.activeElement));
   };
 
-  // capture phase, same as pw-player's own keydown listener (see lib/player.ts) - registered
-  // at page load, before any player element exists, so this always runs first regardless of
-  // when a player is created. Arrow keys are reserved for moving between files in the panel
-  // (unlike the lightbox, where an active video keeps them for seeking), UNLESS the video is
-  // engaged (see isPlayerEngaged) - then we bow out and let the event fall through to the
-  // player's own capture-phase listener, which seeks instead. j/l (10s skip) and the rest of
-  // the player's shortcuts are untouched either way.
   document.addEventListener(
     "keydown",
     e => {
@@ -176,8 +155,6 @@
     border: var(--accent) 1px solid;
     color: white;
     overflow: hidden;
-    /* cap on the media area's height - a viewport-relative value, not a percentage, so it
-       stays meaningful even though .panel-media itself no longer has a fixed/minimum height */
     --panel-media-cap: min(45vh, 480px);
   }
 
@@ -238,11 +215,6 @@
   }
 
   .panel-media {
-    /* no min-height: a small image (or nothing yet) shouldn't force empty letterboxing -
-       the box shrinks to fit its content, capped so one huge item can't dominate the panel.
-       the cap is repeated as a max-height directly on each content type below (not a
-       percentage of this element) since with no floor, this box's own height is only
-       "definite" once content decides it - percentages of it wouldn't reliably resolve */
     flex: 0 0 auto;
     max-height: var(--panel-media-cap);
     background-color: var(--primary);
@@ -261,16 +233,12 @@
 </style>
 
 <style is:global>
-  /* .panel-media's contents (img/iframe/pw-player) are rendered client-side via lit-html,
-     so - like the meta rules below - these must stay unscoped to actually apply */
   #preview-panel .panel-media img {
     max-width: 100%;
     max-height: var(--panel-media-cap);
     object-fit: contain;
   }
 
-  /* relative anchor for the thumb/full-res stack - sized by .pw-img-thumb (normal flow),
-     not .pw-img-full (absolutely positioned, so it can't push this box around) */
   #preview-panel .panel-media .pw-img-box {
     position: relative;
     max-height: var(--panel-media-cap);
@@ -280,9 +248,6 @@
     display: block;
   }
 
-  /* thumb and full-res share the source image's aspect ratio (thumbnails are generated
-     with fit: "inside", never cropped), so stretching to fill the thumb's box lands the
-     full-res image at effectively the same displayed size - no jump when it reveals */
   #preview-panel .panel-media .pw-img-full {
     position: absolute;
     inset: 0;
@@ -298,7 +263,6 @@
     opacity: 1;
   }
 
-  /* no natural size of its own to shrink-wrap, unlike an image - just fill up to the cap */
   #preview-panel .panel-media iframe {
     width: 100%;
     height: var(--panel-media-cap);
@@ -307,21 +271,12 @@
     background: #24292e;
   }
 
-  /* 16:9 default before pw-player's own js (sizeBox in lib/player.ts) takes over with the
-     real aspect ratio - width is the definite dimension here, so height derives from it
-     without needing .panel-media itself to have a definite height.
-     :not(.pw-audio-box) matters here: #preview-panel's id gives this more specificity than
-     lib/player.css's plain ".pw-audio-box" class rule, which would otherwise lose the fight
-     and get overridden back to a 16:9 box instead of its own auto-height card layout */
   #preview-panel .panel-media .pw-box:not(.pw-audio-box) {
     width: 100%;
     max-height: var(--panel-media-cap);
     aspect-ratio: 16 / 9;
   }
 
-  /* the audio card has its own accent border - with no gap it sits flush against
-     .panel-media's edges (which are themselves flush against .preview-panel's own accent
-     border), so the two 1px lines merge into what reads as one doubled border */
   #preview-panel .panel-media:has(.pw-box.pw-audio-box) {
     padding: 12px;
   }

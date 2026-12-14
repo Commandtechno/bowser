@@ -4,8 +4,6 @@ services:
     ports:
       - "${APP_PORT:-8888}:8888"
     env_file:
-      # picks up any other vars from .env as container env -
-      # the environment: block below still wins for the container-internal paths
       - path: .env
         required: false
     environment:
@@ -13,13 +11,7 @@ services:
       THUMBS_DIR: /thumbs
       DB_PATH: /data/app.db
     volumes:
-      # the directory of files to serve - falls back to the same ROOT_DIR used for a native
-      # (non-docker) run, so one .env works for both; override with ROOT_HOST_DIR if you want
-      # docker to serve a different directory than a native run would,
-      # e.g. `ROOT_HOST_DIR=/mnt/nas/files docker compose up`
       - ${ROOT_HOST_DIR:-${ROOT_DIR:-./files}}:/files
-      # thumbnail cache and sqlite db (users/sessions/settings) - kept outside the container so
-      # they survive rebuilds; falls back to THUMBS_DIR from .env, then the repo-relative default
       - ${THUMBS_HOST_DIR:-${THUMBS_DIR:-./.thumbs}}:/thumbs
       - ${DATA_HOST_DIR:-./data}:/data
     restart: unless-stopped

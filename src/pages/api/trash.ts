@@ -9,14 +9,11 @@ import {
 } from "../../lib/auditLog";
 import { json, requireAdmin } from "../../lib/http";
 
-// every signed-in user can see what's in the trash (scoped to their home dir if restricted,
-// see users.homeDir) - only admins can restore or purge it
 export const GET: APIRoute = async ({ locals }) => {
   const items = scopeAuditRows(await listActiveTrash(), locals.user!.homeDir);
   return json(200, { items });
 };
 
-// restores one trashed entry
 export const PATCH: APIRoute = async ({ request, locals }) => {
   const denied = requireAdmin(locals);
   if (denied) return denied;
@@ -35,7 +32,6 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   }
 };
 
-// ?id= purges one trashed entry permanently; ?all=1 empties the whole trash - both admin-only
 export const DELETE: APIRoute = async ({ url, locals }) => {
   const denied = requireAdmin(locals);
   if (denied) return denied;

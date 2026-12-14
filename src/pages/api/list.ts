@@ -8,8 +8,6 @@ export const GET: APIRoute = async ({ url, locals }) => {
   try {
     const root = rootDirFor(locals.user);
     const listing = await listDir(root, relPath);
-    // pre-generate this folder's raw thumbnails in the background while the grid renders,
-    // so scrolling hits warm cache instead of paying extraction latency per tile
     warmRawThumbs(resolveInDir(root, relPath), listing.files.map(f => f.name));
     return new Response(JSON.stringify(listing), {
       headers: { "content-type": "application/json", "cache-control": "private, max-age=60" }

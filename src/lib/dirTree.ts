@@ -1,9 +1,6 @@
-// lazily-loaded ascii folder tree shared by Sidebar.astro (links) and MoveDialog.astro (pick
-// buttons) - each passes in its own per-folder label and whole-tree re-render
 import { html, type TemplateResult } from "lit-html";
 
 export const createDirTree = (renderLabel: (name: string, path: string[]) => TemplateResult, rerender: () => void) => {
-  // path key ("" for root, else "a/b/c") -> child dir names, null while loading
   const cache = new Map<string, string[] | null>();
   const expanded = new Set<string>();
 

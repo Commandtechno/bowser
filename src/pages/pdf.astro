@@ -1,8 +1,3 @@
----
-// pdf.js viewer - shown in an iframe by the lightbox (see Explorer.astro); the document
-// itself is streamed from /api/file, this page only handles rendering
----
-
 <!doctype html>
 <html lang="en">
   <head>
@@ -37,8 +32,6 @@
 
     const doc = await pdfjs.getDocument({ url: `/api/file?path=${encodeURIComponent(path)}` }).promise;
 
-    // render at the page container's width; extra devicePixelRatio resolution keeps
-    // text crisp, the canvas is then scaled back down with css
     const dpr = window.devicePixelRatio || 1;
 
     for (let i = 1; i <= doc.numPages; i++) {
@@ -50,8 +43,6 @@
       const canvas = document.createElement("canvas");
       canvas.width = viewport.width;
       canvas.height = viewport.height;
-      // the canvas holds dpr-scaled pixels; display it back at css size (inline style
-      // because astro's scoped css can't match elements created at runtime)
       canvas.style.width = "100%";
       canvas.style.height = "auto";
       $pages.appendChild(canvas);

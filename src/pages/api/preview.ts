@@ -5,8 +5,6 @@ import { classifyMedia } from "../../lib/mediaKind";
 import { openRawPreview } from "../../lib/preview";
 import { getCachedDerivative, previewCachePath } from "../../lib/thumbGen";
 
-// browsers can't decode raw sensor data, so this serves the camera's embedded JPEG preview
-// (much higher res than the thumbnail, but still just a preview - not the full raw resolution)
 const PREVIEW_MAX_DIMENSION = 2048;
 
 export const GET: APIRoute = async ({ url, locals }) => {

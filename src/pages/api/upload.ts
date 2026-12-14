@@ -4,9 +4,6 @@ import { json } from "../../lib/http";
 import { canWrite } from "../../lib/roles";
 import { absToRootRel, InvalidPathError, resolveInDir, rootDirFor, writeUploadedFile } from "../../lib/media";
 
-// uploads a single file, streamed straight to disk - "path" is the full destination path
-// (parent dirs + file name) within ROOT_DIR, so drag-dropped folders can be reproduced by
-// just giving each file its own nested path; missing parent dirs are created automatically
 export const PUT: APIRoute = async ({ request, url, locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
 

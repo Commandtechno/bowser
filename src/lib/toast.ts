@@ -1,5 +1,3 @@
-// ephemeral bottom-corner notifications - styling lives in Layout.astro's global stylesheet
-
 let container: HTMLDivElement | null = null;
 
 const ensureContainer = (): HTMLDivElement => {
@@ -29,7 +27,6 @@ export const showToast = (message: string, kind: "info" | "success" | "error" = 
   setTimeout(addToast(message, kind).dismiss, 3500);
 };
 
-// stays up until dismissed, with the same progress bar UploadPanel.astro draws (and styles globally)
 export const showProgressToast = (message: string) => {
   const { el, dismiss } = addToast(message, "info");
   const bar = el.appendChild(document.createElement("div"));

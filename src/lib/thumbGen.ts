@@ -7,13 +7,8 @@ import { extractAudioCover, extractPdfPage, extractVideoFrame, openRawPreview } 
 
 const THUMB_SIZE = 300;
 
-// a failed generation writes an empty marker next to where the artifact would be, so a
-// broken/coverless source costs one extraction attempt instead of one per page view -
-// the marker is mtime-gated exactly like the artifact, so a replaced source retries
 const FAIL_SUFFIX = ".fail";
 
-// simple FIFO semaphore - caps how many extract+encode jobs run at once so a burst of
-// grid requests (or a warm sweep) can't fan out unbounded exiftool/ffmpeg/sharp work
 const makeLimiter = (max: number) => {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -24,14 +19,12 @@ const makeLimiter = (max: number) => {
       return await fn();
     } finally {
       const next = waiting.shift();
-      if (next) next(); // hand the slot straight to the next waiter
+      if (next) next();
       else active--;
     }
   };
 };
 
-// two lanes so a background warm sweep can never starve thumbnails the user is actually
-// looking at - warm work queues in its own (smaller) lane
 const state = {
   inFlight: new Map<string, Promise<Buffer | null>>(),
   interactive: makeLimiter(4),
@@ -44,10 +37,6 @@ export const thumbCachePath = (sourcePath: string): string =>
 export const previewCachePath = (sourcePath: string): string =>
   resolveInDir(THUMBS_DIR, absToRootRel(sourcePath)) + ".preview.jpg";
 
-// serves a cached derivative (thumbnail/preview) of a media file, generating it if stale
-// or missing - with in-flight dedup so concurrent requests for the same file do the work
-// once. Returns null when generation failed (freshly or via a cached .fail marker);
-// callers map that to their own fallback (icon redirect / 404)
 export const getCachedDerivative = async (opts: {
   sourcePath: string;
   cachePath: string;
@@ -68,8 +57,6 @@ export const getCachedDerivative = async (opts: {
 
   const limiter = warm ? state.warm : state.interactive;
   const task = limiter(async (): Promise<Buffer | null> => {
-    // a request that queued behind the in-flight generation of the same file re-checks
-    // the cache once it gets a slot, rather than generating again
     const st = await stat(cachePath).catch(() => null);
     if (st && st.mtimeMs >= sourceMtimeMs) return readFile(cachePath);
 
@@ -93,24 +80,18 @@ export const getCachedDerivative = async (opts: {
   return task;
 };
 
-// wipes every cached thumbnail/preview/.fail marker - they all regenerate on demand. Removes
-// the children rather than THUMBS_DIR itself, which may be a mount point (docker volume).
-// A generation in flight during the wipe just recreates its own directory and lands normally
+// Removes the children rather than THUMBS_DIR itself, which may be a mount point (docker volume).
 export const clearThumbCache = async (): Promise<void> => {
   const names = await readdir(THUMBS_DIR).catch(() => []);
   await Promise.all(names.map(name => rm(join(THUMBS_DIR, name), { recursive: true, force: true })));
 };
 
-// renders the grid thumbnail for any thumbable media kind - shared by the on-demand
-// /api/thumb endpoint and the background warm sweep below
 export const buildThumb = async (sourcePath: string, kind: MediaKind): Promise<Buffer> => {
   let image: Sharp;
   if (kind === "raw") image = await openRawPreview(sourcePath);
   else if (kind === "video") image = sharp(await extractVideoFrame(sourcePath));
-  // uses embedded cover art; files without any fail through to the caller's icon fallback
   else if (kind === "audio") image = sharp(await extractAudioCover(sourcePath));
   else if (kind === "pdf") image = sharp(await extractPdfPage(sourcePath));
-  // browsers honor EXIF orientation when showing the original, so the thumbnail has to as well
   else image = sharp(sourcePath).autoOrient();
 
   return image
@@ -119,14 +100,8 @@ export const buildThumb = async (sourcePath: string, kind: MediaKind): Promise<B
     .toBuffer();
 };
 
-// how many missing thumbnails one directory listing may queue in the background - bounds
-// pathological folders; anything beyond is generated on demand as the user scrolls
 const WARM_MAX = 300;
 
-// fire-and-forget: pre-generates missing raw thumbnails for a just-listed directory so
-// the grid doesn't pay extraction latency tile by tile. Raw only - that's where cold
-// thumbnails hurt most, and native images are cheap enough on demand while video/pdf
-// warming would fan out an ffmpeg/poppler process per file the user may never scroll to
 export const warmRawThumbs = (dirAbsPath: string, fileNames: string[]): void => {
   const rawNames = fileNames.filter(name => classifyMedia(name) === "raw").slice(0, WARM_MAX);
 
@@ -142,9 +117,7 @@ export const warmRawThumbs = (dirAbsPath: string, fileNames: string[]): void => 
           warm: true,
           generate: () => buildThumb(sourcePath, "raw")
         });
-      } catch {
-        // best-effort - the on-demand path will surface anything that matters
-      }
+      } catch {}
     })
   );
 };

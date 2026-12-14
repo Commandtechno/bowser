@@ -8,14 +8,11 @@ import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { canWrite } from "../../lib/roles";
 import { listTaildropTargets } from "../../lib/taildrop";
 
-// the devices on the server's tailnet that can receive a file via taildrop
 export const GET: APIRoute = async ({ locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
   return json(200, { targets: await listTaildropTargets() });
 };
 
-// sends one file to a tailnet device, streaming back one {sent, size} json line per tick and
-// ending with either {done: true} or {error}
 export const POST: APIRoute = async ({ request, locals }) => {
   const user = locals.user!;
   if (!canWrite(user)) return json(403, { error: "read-only account" });
@@ -24,7 +21,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const { path, target } = (body ?? {}) as { path?: unknown; target?: unknown };
   if (typeof path !== "string" || typeof target !== "string") return json(400, { error: "path and target are required" });
 
-  // only ever hand the cli an ip it listed itself, never raw request input
   if (!(await listTaildropTargets()).some(t => t.ip === target)) return json(400, { error: "unknown device" });
 
   let filePath: string;
@@ -65,7 +61,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
         controller.close();
       });
     },
-    // the browser went away mid-transfer
     cancel() {
       clearInterval(timer);
       file.destroy();

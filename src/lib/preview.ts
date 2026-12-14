@@ -2,8 +2,6 @@ import sharp, { type Sharp } from "sharp";
 import { runCapture } from "./exec";
 import { exiftoolCapture } from "./exiftool";
 
-// camera raw formats embed a JPEG preview for the LCD/viewfinder - pulling that is far
-// cheaper than decoding the actual raw sensor data, and covers virtually every raw format
 const RAW_PREVIEW_TAGS = ["-PreviewImage", "-JpgFromRaw", "-ThumbnailImage"];
 
 export const extractRawPreview = async (path: string): Promise<Buffer> => {
@@ -15,7 +13,6 @@ export const extractRawPreview = async (path: string): Promise<Buffer> => {
   throw new Error(`no embedded preview found in ${path}`);
 };
 
-// EXIF orientation (1-8) -> the rotation + mirror sharp needs to display it upright.
 // sharp mirrors before it rotates, so the transposed cases (5/7) are a mirror then a quarter turn
 const ORIENTATIONS: Record<number, { angle: number; flop: boolean }> = {
   2: { angle: 0, flop: true },
@@ -89,7 +86,7 @@ export const extractAudioCover = async (path: string): Promise<Buffer> => {
   return buf;
 };
 
-// renders the first page of a PDF as a JPEG (poppler writes to stdout when no output root is given)
+// poppler writes to stdout when no output root is given
 export const extractPdfPage = async (path: string): Promise<Buffer> => {
   const buf = await runCapture("pdftoppm", ["-jpeg", "-f", "1", "-l", "1", "-scale-to", "512", path]);
   if (buf.length === 0) throw new Error(`could not render first page of ${path}`);

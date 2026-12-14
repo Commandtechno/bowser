@@ -7,8 +7,7 @@ declare namespace App {
   }
 }
 
-// showDirectoryPicker isn't in TS's lib.dom.d.ts yet, even though the rest of the
-// File System Access API (FileSystemDirectoryHandle etc.) is - used by lib/downloadFolder.ts
+// showDirectoryPicker isn't in TS's lib.dom.d.ts yet
 interface DirectoryPickerOptions {
   id?: string;
   mode?: "read" | "readwrite";

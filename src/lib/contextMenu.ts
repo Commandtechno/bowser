@@ -1,7 +1,3 @@
-// minimal right-click menu primitive - positions itself at the cursor, closes on outside
-// click/scroll/Escape/blur. Styling lives in Layout.astro's global stylesheet since this
-// module builds plain DOM nodes rather than going through lit-html.
-
 export type TContextMenuItem =
   | { type: "action"; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; title?: string }
   | { type: "submenu"; label: string; loadItems: () => Promise<TContextMenuItem[]> }
@@ -38,8 +34,6 @@ export const openContextMenu = (x: number, y: number, items: TContextMenuItem[])
     }
   };
 
-  // a row that expands on hover (or click, for touch) into a nested menu beside it - the nested
-  // menu is a DOM child of the row, so moving the pointer into it still counts as hovering the row
   const renderSubmenu = (item: Extract<TContextMenuItem, { type: "submenu" }>): HTMLElement => {
     const row = document.createElement("div");
     row.className = "ctx-menu-sub";
@@ -56,7 +50,6 @@ export const openContextMenu = (x: number, y: number, items: TContextMenuItem[])
       const subRect = sub.getBoundingClientRect();
       const fitsRight = rowRect.right + subRect.width <= window.innerWidth - 8;
       sub.style.left = `${fitsRight ? rowRect.right : rowRect.left - subRect.width}px`;
-      // -5 lines the first nested item up with this row (the menu's 4px padding + 1px border)
       sub.style.top = `${Math.max(8, Math.min(rowRect.top - 5, window.innerHeight - subRect.height - 8))}px`;
     };
 
@@ -106,8 +99,6 @@ export const openContextMenu = (x: number, y: number, items: TContextMenuItem[])
 
   closeCurrent = close;
 
-  // defer binding a frame so the same mousedown/contextmenu event that opened this
-  // menu doesn't immediately bubble into onDocMouseDown and close it right away
   setTimeout(() => {
     document.addEventListener("mousedown", onDocMouseDown, true);
     document.addEventListener("keydown", onKeyDown);

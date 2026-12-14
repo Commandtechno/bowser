@@ -1,5 +1,3 @@
-// shared by the grid (Explorer.astro), the preview panel (PreviewPanel.astro), the player and lib/meta.ts
-
 export const humanSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];

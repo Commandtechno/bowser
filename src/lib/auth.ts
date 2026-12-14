@@ -9,33 +9,30 @@ import { getUserById, type TUser } from "./users";
 
 export const SESSION_COOKIE = "session";
 
-const SESSION_TTL_S = 30 * 24 * 60 * 60; // 30 days
-const RENEW_BELOW_S = 15 * 24 * 60 * 60; // sliding renewal once under 15 days remain
+const SESSION_TTL_S = 30 * 24 * 60 * 60;
+const RENEW_BELOW_S = 15 * 24 * 60 * 60;
 
-// sessions are stored by the sha256 of the token, so a leaked db never yields usable cookies
-const tokenToId = (token: string): string => createHash("sha256").update(token).digest("hex");
+const hashSessionToken = (token: string): string => createHash("sha256").update(token).digest("hex");
 
 export const hashPassword = (password: string): Promise<string> => hash(password);
 
 export const verifyPassword = (passwordHash: string, password: string): Promise<boolean> =>
   verify(passwordHash, password).catch(() => false);
 
-// used when the username doesn't exist, so both branches cost one argon2 verify (no user enumeration by timing)
 const dummyHash = hash("dummy-password-for-timing");
-export const burnVerify = async (): Promise<boolean> => verify(await dummyHash, "burn").catch(() => false);
+export const verifyDummyForTiming = async (): Promise<boolean> => verify(await dummyHash, "burn").catch(() => false);
 
 export type TSession = Omit<typeof sessions.$inferSelect, "createdAt">;
 
 export const createSession = async (userId: number): Promise<{ token: string; session: TSession }> => {
   const token = randomBytes(32).toString("base64url");
-  const session: TSession = { id: tokenToId(token), userId, expiresAt: nowS() + SESSION_TTL_S };
+  const session: TSession = { id: hashSessionToken(token), userId, expiresAt: nowS() + SESSION_TTL_S };
   await db.insert(sessions).values(session);
   return { token, session };
 };
 
-// returns the user for a valid token, extending the expiry when it is past the halfway point
 export const validateSessionToken = async (token: string): Promise<{ user: TUser; session: TSession } | null> => {
-  const id = tokenToId(token);
+  const id = hashSessionToken(token);
   const [row] = await db.select().from(sessions).where(eq(sessions.id, id));
   if (!row) return null;
 
@@ -57,12 +54,11 @@ export const validateSessionToken = async (token: string): Promise<{ user: TUser
 };
 
 export const invalidateSession = async (token: string): Promise<void> => {
-  await db.delete(sessions).where(eq(sessions.id, tokenToId(token)));
+  await db.delete(sessions).where(eq(sessions.id, hashSessionToken(token)));
 };
 
-// e.g. after a password change: kick every other device
 export const invalidateOtherSessions = async (userId: number, keepToken: string): Promise<void> => {
-  await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, tokenToId(keepToken))));
+  await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, hashSessionToken(keepToken))));
 };
 
 export const invalidateUserSessions = async (userId: number): Promise<void> => {
@@ -74,7 +70,7 @@ export const setSessionCookie = (cookies: AstroCookies, token: string): void => 
     path: "/",
     httpOnly: true,
     sameSite: "lax",
-    secure: false, // served over plain http on the local network
+    secure: false,
     maxAge: SESSION_TTL_S
   });
 };
@@ -82,8 +78,6 @@ export const setSessionCookie = (cookies: AstroCookies, token: string): void => 
 export const clearSessionCookie = (cookies: AstroCookies): void => {
   cookies.delete(SESSION_COOKIE, { path: "/" });
 };
-
-// ---- shared input validation ----
 
 export const USERNAME_RE = /^[a-zA-Z0-9._-]{2,32}$/;
 export const MIN_PASSWORD_LEN = 8;

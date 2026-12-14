@@ -50,8 +50,6 @@ const rootName = share ? (share.path.split("/").filter(Boolean).at(-1) ?? "share
   const $explorer = document.getElementById("explorer");
   const $downloadFolder = document.getElementById("download-folder") as HTMLButtonElement | null;
 
-  // this whole script only runs when the server confirmed the link is valid, but the
-  // elements above are still typed as nullable - bail instead of asserting them away
   if ($path && $explorer && $downloadFolder) {
     const token = $explorer.dataset.token!;
     const rootName = $explorer.dataset.rootName!;

@@ -211,7 +211,6 @@ const isAdmin = user.role === "admin";
   const $dialog = document.getElementById("settings-dialog") as HTMLDialogElement;
 
   document.getElementById("settings-close")!.addEventListener("click", () => $dialog.close());
-  // close when clicking the backdrop (the dialog element itself, not its children)
   $dialog.addEventListener("click", e => {
     if (e.target === $dialog) $dialog.close();
   });
@@ -223,8 +222,6 @@ const isAdmin = user.role === "admin";
       body: JSON.stringify(body)
     });
 
-  // ---- tabs ----
-
   const $tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-btn"));
   const $tabPanels = Array.from(document.querySelectorAll<HTMLElement>(".tab-panel"));
 
@@ -235,8 +232,6 @@ const isAdmin = user.role === "admin";
       for (const panel of $tabPanels) panel.hidden = panel.dataset.tab !== tab;
     });
   }
-
-  // ---- accent color ----
 
   const $accent = document.getElementById("accent-input") as HTMLInputElement;
 
@@ -261,21 +256,14 @@ const isAdmin = user.role === "admin";
     });
   }
 
-  // ---- syntax theme ----
-
   const $theme = document.getElementById("theme-select") as HTMLSelectElement;
   $theme.addEventListener("change", () => patchMe({ syntaxTheme: $theme.value }));
 
-  // ---- preview mode ----
-
   const $previewMode = document.getElementById("preview-mode-select") as HTMLSelectElement;
   $previewMode.addEventListener("change", () => {
-    // instant feedback, same as accent color - Explorer.astro applies it live
     window.dispatchEvent(new CustomEvent("previewModeChange", { detail: $previewMode.value }));
     patchMe({ previewMode: $previewMode.value });
   });
-
-  // ---- avatar ----
 
   const $avatarFile = document.getElementById("avatar-file") as HTMLInputElement;
   const $avatarPreview = document.getElementById("avatar-preview")!;
@@ -312,8 +300,6 @@ const isAdmin = user.role === "admin";
     if (res.ok) setAvatarViews(false);
   });
 
-  // ---- change password ----
-
   const $pwForm = document.getElementById("password-form") as HTMLFormElement;
   const $pwCurrent = document.getElementById("pw-current") as HTMLInputElement;
   const $pwNew = document.getElementById("pw-new") as HTMLInputElement;
@@ -340,8 +326,6 @@ const isAdmin = user.role === "admin";
       flash($pwMsg, await errorMessage(res, "update failed"), false);
     }
   });
-
-  // ---- share links ----
 
   const $sharesList = document.getElementById("shares-list")!;
   const $showExpired = document.getElementById("shares-show-expired") as HTMLInputElement;
@@ -376,7 +360,7 @@ const isAdmin = user.role === "admin";
       message: `revoke the share link for "/${s.path || ""}"?`,
       confirmLabel: "revoke",
       danger: true,
-      key: "revoke-share"
+      dontAskAgainKey: "revoke-share"
     });
     if (!confirmed) return;
     const res = await fetch(`/api/shares?token=${encodeURIComponent(s.token)}`, { method: "DELETE" });
@@ -422,12 +406,8 @@ const isAdmin = user.role === "admin";
   $showExpired.addEventListener("change", loadShares);
   window.addEventListener("shareLinksChanged", loadShares);
 
-  // ---- user management (only rendered for admins) ----
-
   const $usersList = document.getElementById("users-list");
 
-  // reassigned below when $usersList exists (admins only) - a harmless no-op otherwise, so
-  // the settingsOpen handler at the bottom of this script can call it unconditionally
   let loadUsers: () => Promise<void> = async () => {};
 
   if ($usersList) {
@@ -438,8 +418,6 @@ const isAdmin = user.role === "admin";
     const $nuHomeDir = document.getElementById("nu-homedir") as HTMLInputElement;
     const $usersMsg = document.getElementById("users-msg")!;
 
-    // admins can't be restricted to a folder - keep the field out of the way while that
-    // role is selected rather than letting it silently get ignored on submit
     const syncHomeDirField = () => {
       const isAdminRole = $nuRole.value === "admin";
       $nuHomeDir.disabled = isAdminRole;
@@ -492,7 +470,7 @@ const isAdmin = user.role === "admin";
         `restrict ${u.username} to a folder (path relative to the file root, e.g. "Photos/Family").\nleave blank to remove any restriction:`,
         u.homeDir ?? ""
       );
-      if (input === null) return; // cancelled
+      if (input === null) return;
       act(
         fetch("/api/users", {
           method: "PATCH",
@@ -508,7 +486,7 @@ const isAdmin = user.role === "admin";
         message: `delete ${u.username}? this cannot be undone.`,
         confirmLabel: "delete",
         danger: true,
-        key: "delete-user"
+        dontAskAgainKey: "delete-user"
       });
       if (!confirmed) return;
       act(fetch(`/api/users?id=${u.id}`, { method: "DELETE" }), `deleted ${u.username}`);
@@ -585,8 +563,6 @@ const isAdmin = user.role === "admin";
     });
   }
 
-  // ---- history (audit log) ----
-
   const $historyList = document.getElementById("history-list")!;
   const $historyMoreWrap = document.getElementById("history-more-wrap")!;
   const $historyMore = document.getElementById("history-more")!;
@@ -620,8 +596,6 @@ const isAdmin = user.role === "admin";
 
   const canRevert = (e: TAuditEntry): boolean => isAdmin && !e.undoneAt && !e.purgedAt && e.action !== "purge";
 
-  // affected parent dirs from every entry in `list` whose id is in `ids` - used to refresh
-  // Explorer/Sidebar after a revert, which can touch paths well outside the current view
   const affectedPaths = (list: TAuditEntry[], ids: number[]): string[][] => {
     const paths: string[][] = [];
     for (const e of list) {
@@ -662,7 +636,7 @@ const isAdmin = user.role === "admin";
       message: `revert to just after "${describeEntry(e)}"? every action since then will be undone.`,
       confirmLabel: "revert",
       danger: true,
-      key: "revert-history"
+      dontAskAgainKey: "revert-history"
     });
     if (!confirmed) return;
     const res = await fetch("/api/audit", {
@@ -718,8 +692,6 @@ const isAdmin = user.role === "admin";
 
   $historyMore.addEventListener("click", () => loadHistory(false));
 
-  // ---- trash ----
-
   const $trashList = document.getElementById("trash-list")!;
   const $trashEmpty = document.getElementById("trash-empty") as HTMLButtonElement;
 
@@ -761,7 +733,7 @@ const isAdmin = user.role === "admin";
       message: `permanently delete "${baseName(e.path)}"? this cannot be undone.`,
       confirmLabel: "delete forever",
       danger: true,
-      key: "purge-trash-item"
+      dontAskAgainKey: "purge-trash-item"
     });
     if (!confirmed) return;
     const res = await fetch(`/api/trash?id=${e.id}`, { method: "DELETE" });
@@ -779,7 +751,7 @@ const isAdmin = user.role === "admin";
       message: "permanently delete everything in trash? this cannot be undone.",
       confirmLabel: "empty trash",
       danger: true,
-      key: "empty-trash"
+      dontAskAgainKey: "empty-trash"
     });
     if (!confirmed) return;
     const res = await fetch("/api/trash?all=1", { method: "DELETE" });
@@ -824,8 +796,6 @@ const isAdmin = user.role === "admin";
     );
   };
 
-  // ---- system (only rendered for admins) ----
-
   const $thumbsClear = document.getElementById("thumbs-clear") as HTMLButtonElement | null;
 
   $thumbsClear?.addEventListener("click", async () => {
@@ -833,7 +803,7 @@ const isAdmin = user.role === "admin";
       message: "clear the thumbnail cache? every thumbnail and preview will be regenerated on demand.",
       confirmLabel: "clear cache",
       danger: true,
-      key: "clear-thumb-cache"
+      dontAskAgainKey: "clear-thumb-cache"
     });
     if (!confirmed) return;
     $thumbsClear.disabled = true;
@@ -849,8 +819,6 @@ const isAdmin = user.role === "admin";
     }
   });
 
-  // ---- load everything fresh whenever the dialog opens ----
-
   window.addEventListener("settingsOpen", () => {
     loadShares();
     loadUsers();
@@ -862,8 +830,6 @@ const isAdmin = user.role === "admin";
 <style>
   #settings-dialog {
     width: min(760px, 94vw);
-    /* fixed, not max-height - the dialog must stay the same size across every tab so
-       switching tabs never shifts the outer box, only the scrollable content inside it */
     height: min(600px, 85vh);
     background-color: var(--secondary);
     color: white;
@@ -1151,7 +1117,6 @@ const isAdmin = user.role === "admin";
 </style>
 
 <style is:global>
-  /* dynamic rows are rendered client-side via lit-html, so these rules must stay unscoped */
   #settings-dialog .entry-row {
     display: flex;
     align-items: center;

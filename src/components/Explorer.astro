@@ -35,8 +35,6 @@
   import type { TDirListing, TFileEntry } from "../lib/media";
   import "../lib/player";
 
-  // fancybox (js + css) is only needed in lightbox mode - dynamically imported so panel-mode
-  // users aren't stuck downloading/parsing ~90kb of carousel/toolbar code they'll never use
   type TFancyboxModule = typeof import("@fancyapps/ui");
   type TFancybox = TFancyboxModule["Fancybox"];
 
@@ -62,8 +60,6 @@
   let view = localStorage.getItem("explorer:view") === "list" ? "list" : "grid";
   let previewMode = initialPreviewMode;
 
-  // grid tile size as a % of the original 160x200 tile / 120px thumb (100%) - default sits
-  // ~25% smaller so more fits on screen without feeling cramped
   const ZOOM_MIN = 50;
   const ZOOM_MAX = 150;
   const ZOOM_DEFAULT = 75;
@@ -88,7 +84,6 @@
     $viewList.classList.toggle("active", view === "list");
     $zoom.value = String(zoom);
     $zoom.title = `zoom: ${zoom}%`;
-    // list view rows have a fixed-size icon, so zoom has nothing to do there
     $zoom.hidden = view === "list";
   };
 
@@ -99,7 +94,6 @@
 
     const flip = sortAsc ? 1 : -1;
 
-    // dirs only have a name, so they always sort by it - just follow the order toggle
     const dirs = [...listing.dirs].sort((a, b) => flip * a.localeCompare(b));
     const files = [...listing.files].sort((a, b) => {
       const cmp = sortKey === "name" ? a.name.localeCompare(b.name) : a[sortKey] - b[sortKey];
@@ -126,14 +120,11 @@
       );
     }
 
-    // previewable (non-"unknown") files in display order - mirrors the fancybox gallery
-    // grouping, and doubles as the side panel's prev/next order
     const previewFiles: TFileEntry[] = [];
 
     for (const file of files) {
       const { key, kind, fileUrl, thumbUrl, viewUrl, isCode, isPdf, indirect } = getMediaUrls(currentPath, file);
 
-      // no preview possible - plain download link instead of a lightbox item
       if (kind === "unknown") {
         itemEls.push(
           html`<a
@@ -176,7 +167,6 @@
           data-download-src="${indirect ? fileUrl : nothing}"
           data-download-filename="${indirect ? file.name : nothing}"
           @click=${(e: MouseEvent) => {
-            // lightbox mode: let fancybox (bound below) handle the click as normal
             if (previewMode !== "panel") return;
             e.preventDefault();
             openPreview({ currentPath, files: previewFiles, index: previewIndex });
@@ -206,16 +196,11 @@
     syncPreviewHighlight();
 
     if (previewMode === "panel") {
-      // if fancybox was loaded during an earlier lightbox period, drop its bindings
       Fancybox?.unbind("#explorer > [data-fancybox]");
       return;
     }
 
     void ensureFancybox().then(FancyboxRef => {
-      // previewMode may have changed while the import was in flight, or renderExplorer may
-      // have run again since - unbind+bind together (rather than relying on the unconditional
-      // unbind this used to do up front) so any stale/overlapping calls still converge on
-      // exactly one set of bindings instead of stacking duplicates
       if (previewMode === "panel") return;
       FancyboxRef.unbind("#explorer > [data-fancybox]");
       FancyboxRef.bind("#explorer > [data-fancybox]", {
@@ -229,8 +214,6 @@
             }
           },
           Video: {
-            // custom player element (lib/player.ts) instead of a bare <video controls>;
-            // it renders its own <source> without a type attr so .mov files still play
             html5videoTpl: '<pw-player class="f-html5video" data-src="{{src}}" data-poster="{{poster}}"></pw-player>'
           }
         }
@@ -239,7 +222,6 @@
   };
 
   const onUpdate = async () => {
-    // a stale panel item from the previous folder makes no sense once the path changes
     closePreview();
 
     const currentPath = getCurrentPath();
@@ -254,10 +236,6 @@
     }
     render(pathEls, $path);
 
-    // /api/list is served with a 60s cache-control for cheap repeated lookups (e.g. folder
-    // downloads re-listing the same dir), but that means the browser's HTTP cache can hand
-    // back a stale listing here after any mutation (upload/create/delete/rename/move) unless
-    // explicitly bypassed - this is the one call responsible for what the grid actually shows
     const res = await fetch(`/api/list?path=${encodeURIComponent(currentPath.join("/"))}`, { cache: "no-store" });
     if (!res.ok) {
       listing = null;
@@ -284,8 +262,6 @@
     $uploadFolderInput.value = "";
   });
 
-  // right-click on empty grid space (not on an .item, which handles its own context menu
-  // and doesn't stop this event from bubbling up) - offer to upload here or create a folder
   $explorer.addEventListener("contextmenu", e => {
     if ((e.target as HTMLElement).closest(".item") || !canWriteClient()) return;
     e.preventDefault();
@@ -297,9 +273,6 @@
     ]);
   });
 
-  // drag-and-drop upload: dropping anywhere in the grid uploads into the current folder,
-  // unless the drop lands on a specific folder tile, in which case it uploads straight into
-  // that folder without navigating there first
   const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
 
   let dragDepth = 0;
@@ -366,8 +339,6 @@
     if (hasFiles(e)) e.preventDefault();
   });
 
-  // a file/folder was created/deleted/renamed/moved somewhere - only worth a re-fetch if
-  // it landed in (or left) the directory currently on screen
   window.addEventListener("fsChanged", e => {
     const { parents } = (e as CustomEvent<{ parents: string[] }>).detail;
     if (parents.includes(getCurrentPath().join("/"))) void onUpdate();
@@ -407,17 +378,12 @@
   $zoom.addEventListener("input", () => setZoom(snapZoom(Number($zoom.value))));
   $zoom.addEventListener("dblclick", () => setZoom(ZOOM_DEFAULT));
 
-  // settings dialog dispatches this for instant feedback, same as accent color/syntax theme
   window.addEventListener("previewModeChange", (e: Event) => {
     previewMode = (e as CustomEvent<string>).detail === "panel" ? "panel" : "lightbox";
     closePreview();
     renderExplorer();
   });
 
-  // keep the clicked/open grid item visually anchored across the reflow caused by the panel
-  // reserving or releasing its column of width (#explorer's available width - and therefore
-  // how many columns it wraps into - changes only on an open<->close transition; navigating
-  // prev/next while the panel stays open doesn't touch the grid's width at all)
   const keyOf = (item: { currentPath: string[]; files: TFileEntry[]; index: number }): string =>
     [...item.currentPath, item.files[item.index].name].join("/");
 
@@ -428,9 +394,6 @@
     return undefined;
   };
 
-  // outlines whichever grid item corresponds to the currently open panel item - called both
-  // after every grid re-render (renderExplorer replaces the actual dom nodes, so any class
-  // set directly on them is lost) and on every previewChange (open/close/step)
   const syncPreviewHighlight = () => {
     const item = getPreviewItem();
     const activeKey = item ? keyOf(item) : null;
@@ -449,22 +412,15 @@
     const isOpen = activeKey !== null;
 
     if (wasOpen !== isOpen) {
-      // open<->close transition: #explorer's available width changes (see comment above),
-      // reflowing the grid - keep whichever item is the anchor visually in the same place
       const key = activeKey ?? anchorKey;
       const before = key ? findItemEl(key)?.getBoundingClientRect().top : undefined;
       if (key && before !== undefined) {
-        // defer to the next frame: the panel's own previewChange listener (which actually
-        // resizes it) hasn't necessarily run yet at this point - by rAF time it has, and the
-        // reflow it caused is measurable, but the browser hasn't painted it yet either
         requestAnimationFrame(() => {
           const after = findItemEl(key)?.getBoundingClientRect().top;
           if (after !== undefined) $explorer.scrollTop += after - before;
         });
       }
     } else if (isOpen && activeKey !== anchorKey) {
-      // stepping to a different file while the panel stays open - no reflow to compensate
-      // for, just make sure the newly-active item is actually in view
       findItemEl(activeKey!)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
 
@@ -485,11 +441,6 @@
     flex-direction: column;
     gap: 10px;
     font-size: 16px;
-    /* fill whatever space is left beside the sidebar/preview panel, and allow shrinking
-       below its content's natural width - a plain "width: 100%" here would instead resolve
-       this item's flex-basis against the *whole* row's width (sidebar included), so it'd
-       never actually fit and the page would refuse to shrink below sidebar + this item's
-       full un-shrunk width */
     flex: 1;
     min-width: 0;
   }
@@ -556,9 +507,6 @@
 
   #explorer {
     display: grid;
-    /* uniform columns (a real grid, same width on every row) that always stretch to fill
-       the container's width exactly - never below the zoomed tile size, never leaving a
-       ragged margin on the right */
     grid-template-columns: repeat(auto-fill, minmax(calc(160px * var(--zoom, 0.75)), 1fr));
     align-content: start;
     gap: 10px;
@@ -579,9 +527,6 @@
 </style>
 
 <style is:global>
-  /* fancybox's own css is loaded dynamically alongside its js (see ensureFancybox above) -
-     not statically imported here, so panel-mode users don't pay for it either */
-
   #path .seg {
     color: white;
     text-decoration: none;
@@ -599,8 +544,6 @@
 
   #explorer .item {
     text-align: center;
-    /* grid mode: no width here - the grid column (see #explorer) sizes it. list mode
-       overrides below give it a plain 100%-width row instead */
     min-height: calc(200px * var(--zoom, 0.75));
     padding: 10px;
     text-decoration: none;
@@ -616,13 +559,10 @@
     background-color: rgba(169, 169, 169, 0.5);
   }
 
-  /* the grid item currently open in the side panel (see syncPreviewHighlight) - same subtle
-     highlight as :hover, so it stays persistent without competing for attention */
   #explorer .item.previewing {
     background-color: rgba(169, 169, 169, 0.5);
   }
 
-  /* folder tile currently under the cursor during a file drag - see the drop handlers above */
   #explorer .item.dir.drag-target {
     outline: 2px dashed var(--accent);
     outline-offset: -4px;
@@ -635,8 +575,6 @@
     object-fit: contain;
   }
 
-  /* code + pdf previews (iframe slides): an inset dark panel instead of fancybox's
-     default white padded box */
   .fancybox__slide.has-iframe {
     padding: 32px 48px;
   }
@@ -648,7 +586,6 @@
     overflow: hidden;
   }
 
-  /* size + date are list-view columns; the grid tiles have no room for them */
   #explorer .meta {
     display: none;
   }
@@ -659,8 +596,6 @@
     gap: 10px;
     width: 100%;
     height: auto;
-    /* grid mode's min-height sizes tiles to the zoom level - way too tall for a list row -
-       so it's replaced here with a fixed, comfortable row height instead */
     min-height: 44px;
     padding: 6px 10px;
     text-align: left;
@@ -688,7 +623,6 @@
     text-align: right;
   }
 
-  /* the date column (last) needs more room than the size column */
   #explorer.list .meta:last-child {
     width: 110px;
   }

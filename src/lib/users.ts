@@ -4,7 +4,6 @@ import { users } from "./db/schema";
 
 const { passwordHash: _passwordHash, avatar: _avatar, ...publicColumns } = getTableColumns(users);
 
-// everything that's safe to hand to the client - no hash, and the avatar blob collapsed to a flag
 const userColumns = {
   ...publicColumns,
   hasAvatar: sql`(${users.avatar} is not null)`.mapWith(Boolean)

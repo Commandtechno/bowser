@@ -1,7 +1,3 @@
-// app-specific glue between the generic download/context-menu primitives and this app's
-// /api/list, /api/file, /api/folder, /api/entry endpoints - shared by Explorer.astro's
-// grid and Sidebar.astro's tree
-
 import { canWriteClient } from "./clientSession";
 import { confirmAction } from "./confirmDialog";
 import type { TContextMenuItem } from "./contextMenu";
@@ -14,20 +10,14 @@ import { showProgressToast, showToast } from "./toast";
 
 const joinPath = (base: string[], relPath: string): string => [...base, ...relPath.split("/").filter(Boolean)].join("/");
 
-// true if `path` is `prefix` or lives somewhere underneath it
 export const isPathWithin = (path: string[], prefix: string[]): boolean =>
   prefix.length <= path.length && prefix.every((seg, i) => path[i] === seg);
 
-// the parent dir (as a "/"-joined key, "" for root) of every affected path - both callers
-// (Explorer's grid, Sidebar's tree) key their fetch caches by that same "" | "a/b/c" shape.
-// Exported so SettingsDialog.astro's History/Trash tabs can trigger the same refresh after a
-// revert/restore/purge, which can touch arbitrary paths outside the current view.
 export const notifyFsChanged = (affectedPaths: string[][]): void => {
   const parents = [...new Set(affectedPaths.map(p => p.slice(0, -1).join("/")))];
   window.dispatchEvent(new CustomEvent<{ parents: string[] }>("fsChanged", { detail: { parents } }));
 };
 
-// window.prompt trimmed + validated as a single path segment - null means "cancelled or invalid"
 const promptEntryName = (title: string, initial: string): string | null => {
   const input = window.prompt(title, initial);
   if (input === null) return null;
@@ -78,7 +68,6 @@ export const renameEntryInteractive = async (currentPath: string[], name: string
       return;
     }
     notifyFsChanged([from, to]);
-    // renaming a folder the user is currently inside (or above) needs the url to follow it
     if (isDir && isPathWithin(getCurrentPath(), from)) updatePath([...to, ...getCurrentPath().slice(from.length)]);
     showToast(`renamed to "${newName}"`, "success");
   } catch {
@@ -91,7 +80,7 @@ export const deleteEntryInteractive = async (currentPath: string[], name: string
     message: `delete "${name}"? it'll be moved to trash and can be restored later.`,
     confirmLabel: "delete",
     danger: true,
-    key: "delete-entry"
+    dontAskAgainKey: "delete-entry"
   });
   if (!confirmed) return;
 
@@ -104,7 +93,6 @@ export const deleteEntryInteractive = async (currentPath: string[], name: string
       return;
     }
     notifyFsChanged([target]);
-    // the folder the user's looking at (or a parent of it) just disappeared - back out of it
     if (isDir && isPathWithin(getCurrentPath(), target)) updatePath(currentPath);
     showToast(`"${name}" deleted`, "success");
   } catch {
@@ -118,7 +106,6 @@ export const openMoveDialog = (source: TMoveSource): void => {
   window.dispatchEvent(new CustomEvent<TMoveSource>("openMoveDialog", { detail: source }));
 };
 
-// shared by MoveDialog so it doesn't have to duplicate the fs-changed/navigation fixup logic
 export const moveEntryTo = async (source: TMoveSource, destDir: string[]): Promise<boolean> => {
   const from = [...source.currentPath, source.name];
   const to = [...destDir, source.name];
@@ -211,7 +198,6 @@ export const sendWithTailscale = async (currentPath: string[], file: TFileEntry,
       return;
     }
 
-    // ndjson: chunks can end mid-line, so hold the trailing partial line until the next one
     const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
     let buffered = "";
     let last: TTaildropProgress = {};
