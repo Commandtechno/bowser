@@ -8,7 +8,6 @@ import { pipeline } from "node:stream/promises";
 // process.env first so the docker compose `environment:` block takes effect at runtime -
 // import.meta.env is inlined at build time, but is the only place `astro dev` loads .env into
 export const ROOT_DIR = resolve(process.env.ROOT_DIR || import.meta.env.ROOT_DIR || "./files");
-export const THUMBS_DIR = resolve(process.env.THUMBS_DIR || import.meta.env.THUMBS_DIR || "./.thumbs");
 
 const HIDDEN_NAMES = new Set(["$RECYCLE.BIN", "System Volume Information"]);
 

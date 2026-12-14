@@ -14,7 +14,7 @@ export default defineConfig({
   vite: {
     server: {
       watch: {
-        ignored: ["**/files/**", "**/.thumbs/**"]
+        ignored: ["**/files/**"]
       }
     },
     ssr: {

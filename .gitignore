@@ -2,7 +2,7 @@
 dist/
 # generated types
 .astro/
-# generated thumbnail cache
+# thumbnail cache from older versions, no longer written
 .thumbs/
 # sqlite database (users, sessions)
 /data/

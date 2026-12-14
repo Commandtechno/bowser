@@ -38,13 +38,12 @@ COPY drizzle ./drizzle
 COPY package.json ./
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN install -d -o node -g node /files /thumbs /data
+RUN install -d -o node -g node /files /data
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8888 \
     ROOT_DIR=/files \
-    THUMBS_DIR=/thumbs \
     DB_PATH=/data/app.db \
     PUID=1000 \
     PGID=1000
