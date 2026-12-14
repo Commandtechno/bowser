@@ -1,12 +1,5 @@
 import type { APIRoute } from "astro";
-import {
-  createSession,
-  hashPassword,
-  MIN_PASSWORD_LEN,
-  setSessionCookie,
-  validatePassword,
-  validateUsername
-} from "../../../lib/auth";
+import { hashPassword, MIN_PASSWORD_LEN, startSession, validatePassword, validateUsername } from "../../../lib/auth";
 import { json } from "../../../lib/http";
 import { countUsers, createUser } from "../../../lib/users";
 
@@ -23,7 +16,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return json(400, { error: `password must be at least ${MIN_PASSWORD_LEN} characters` });
 
   const user = await createUser({ username, passwordHash: await hashPassword(password), role: "admin", homeDir: null });
-  const { token } = await createSession(user.id);
-  setSessionCookie(cookies, token);
+  await startSession(cookies, user.id);
   return json(200, { ok: true });
 };

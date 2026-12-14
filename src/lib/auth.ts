@@ -22,21 +22,19 @@ export const verifyPassword = (passwordHash: string, password: string): Promise<
 const dummyHash = hash("dummy-password-for-timing");
 export const verifyDummyForTiming = async (): Promise<boolean> => verify(await dummyHash, "burn").catch(() => false);
 
-export type TSession = Omit<typeof sessions.$inferSelect, "createdAt">;
-
-export const createSession = async (userId: number): Promise<{ token: string; session: TSession }> => {
+export const startSession = async (cookies: AstroCookies, userId: number): Promise<void> => {
   const token = randomBytes(32).toString("base64url");
-  const session: TSession = { id: hashSessionToken(token), userId, expiresAt: nowS() + SESSION_TTL_S };
-  await db.insert(sessions).values(session);
-  return { token, session };
+  await db.insert(sessions).values({ id: hashSessionToken(token), userId, expiresAt: nowS() + SESSION_TTL_S });
+  setSessionCookie(cookies, token);
 };
 
-export const validateSessionToken = async (token: string): Promise<{ user: TUser; session: TSession } | null> => {
+export const validateSessionToken = async (token: string): Promise<{ user: TUser; renewed: boolean } | null> => {
   const id = hashSessionToken(token);
   const [row] = await db.select().from(sessions).where(eq(sessions.id, id));
   if (!row) return null;
 
-  if (row.expiresAt <= nowS()) {
+  const now = nowS();
+  if (row.expiresAt <= now) {
     await db.delete(sessions).where(eq(sessions.id, id));
     return null;
   }
@@ -44,13 +42,9 @@ export const validateSessionToken = async (token: string): Promise<{ user: TUser
   const user = await getUserById(row.userId);
   if (!user) return null;
 
-  let expiresAt = row.expiresAt;
-  if (expiresAt - nowS() < RENEW_BELOW_S) {
-    expiresAt = nowS() + SESSION_TTL_S;
-    await db.update(sessions).set({ expiresAt }).where(eq(sessions.id, id));
-  }
-
-  return { user, session: { id, userId: row.userId, expiresAt } };
+  const renewed = row.expiresAt - now < RENEW_BELOW_S;
+  if (renewed) await db.update(sessions).set({ expiresAt: now + SESSION_TTL_S }).where(eq(sessions.id, id));
+  return { user, renewed };
 };
 
 export const invalidateSession = async (token: string): Promise<void> => {

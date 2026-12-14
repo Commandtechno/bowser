@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { verifyDummyForTiming, createSession, setSessionCookie, validateUsername, verifyPassword } from "../../../lib/auth";
+import { startSession, validateUsername, verifyDummyForTiming, verifyPassword } from "../../../lib/auth";
 import { json } from "../../../lib/http";
 import { getUserWithHash } from "../../../lib/users";
 
@@ -34,7 +34,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
 
   failures.delete(key);
-  const { token } = await createSession(found.user.id);
-  setSessionCookie(cookies, token);
+  await startSession(cookies, found.user.id);
   return json(200, { ok: true });
 };

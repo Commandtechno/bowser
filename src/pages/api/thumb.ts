@@ -5,10 +5,8 @@ import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia, iconFor } from "../../lib/mediaKind";
 import { buildThumb, clearThumbCache, getCachedDerivative, thumbCachePath } from "../../lib/thumbGen";
 
-// Response.redirect() marks its headers immutable, which throws once the auth middleware
-// appends its session cookie - build an ordinary mutable response instead. the location stays
-// root-relative: behind `tailscale serve` the request url is http://127.0.0.1:8888, so an
-// absolute one would send remote browsers to their own loopback
+// root-relative location (Response.redirect() needs an absolute url): behind `tailscale serve`
+// the request url is http://127.0.0.1:8888, so an absolute one would send remote browsers to their own loopback
 const iconRedirect = (relPath: string): Response =>
   new Response(null, { status: 302, headers: { location: iconFor(relPath) } });
 

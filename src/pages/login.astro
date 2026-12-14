@@ -1,22 +1,42 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import { countUsers } from "../lib/users";
+
+const setup = (await countUsers()) === 0;
+const action = setup ? "create account" : "sign in";
 ---
 
-<Layout title="Sign in">
+<Layout title={setup ? "Setup" : "Sign in"}>
   <div class="wrap">
-    <form class="card" id="login-form" autocomplete="on">
+    <form class="card" id="login-form" autocomplete="on" data-setup={setup ? "" : undefined}>
       <h2><span class="accent">bowser</span></h2>
-      <p class="sub">sign in to continue</p>
+      <p class="sub">{setup ? "first run - create the admin account" : "sign in to continue"}</p>
 
       <label for="username">username</label>
       <input id="username" name="username" type="text" autocomplete="username" required autofocus />
 
-      <label for="password">password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <label for="password">password {setup && <span class="hint">(min 8 chars)</span>}</label>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        autocomplete={setup ? "new-password" : "current-password"}
+        required
+        minlength={setup ? 8 : undefined}
+      />
+
+      {
+        setup && (
+          <>
+            <label for="confirm">confirm password</label>
+            <input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="8" />
+          </>
+        )
+      }
 
       <div class="error" id="error" hidden></div>
 
-      <button type="submit" id="submit">sign in</button>
+      <button type="submit" id="submit">{action}</button>
     </form>
   </div>
 </Layout>
@@ -27,16 +47,28 @@ import Layout from "../layouts/Layout.astro";
   const $form = document.getElementById("login-form") as HTMLFormElement;
   const $error = document.getElementById("error")!;
   const $submit = document.getElementById("submit") as HTMLButtonElement;
+  const setup = $form.dataset.setup !== undefined;
+  const action = $submit.textContent;
+
+  const showError = (msg: string) => {
+    $error.textContent = msg;
+    $error.hidden = false;
+  };
 
   $form.addEventListener("submit", async e => {
     e.preventDefault();
     $error.hidden = true;
-    $submit.disabled = true;
-    $submit.textContent = "signing in...";
 
     const data = new FormData($form);
+    if (setup && data.get("password") !== data.get("confirm")) {
+      showError("passwords do not match");
+      return;
+    }
+
+    $submit.disabled = true;
+    $submit.textContent = setup ? "creating..." : "signing in...";
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch(setup ? "/api/auth/setup" : "/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ username: data.get("username"), password: data.get("password") })
@@ -45,14 +77,12 @@ import Layout from "../layouts/Layout.astro";
         location.href = "/";
         return;
       }
-      $error.textContent = await errorMessage(res, "sign in failed");
-      $error.hidden = false;
+      showError(await errorMessage(res, `${action} failed`));
     } catch {
-      $error.textContent = "network error - is the server up?";
-      $error.hidden = false;
+      showError("network error - is the server up?");
     }
     $submit.disabled = false;
-    $submit.textContent = "sign in";
+    $submit.textContent = action;
   });
 </script>
 
@@ -81,6 +111,11 @@ import Layout from "../layouts/Layout.astro";
   .sub {
     color: darkgray;
     margin: 0 0 16px;
+  }
+
+  .hint {
+    color: darkgray;
+    font-weight: normal;
   }
 
   label {
