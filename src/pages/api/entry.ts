@@ -1,8 +1,8 @@
 import type { APIRoute } from "astro";
-import { logMove, softDelete } from "../../lib/auditLog";
 import { json } from "../../lib/http";
 import { canWrite } from "../../lib/roles";
 import { absToRootRel, EntryExistsError, InvalidPathError, moveEntry, resolveInDir, rootDirFor } from "../../lib/media";
+import { softDelete } from "../../lib/trash";
 
 export const DELETE: APIRoute = async ({ url, locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
@@ -32,13 +32,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   if (typeof path !== "string" || !path) return json(400, { error: "path is required" });
   if (typeof to !== "string" || !to) return json(400, { error: "to is required" });
 
-  let rootRelFrom: string;
-  let rootRelTo: string;
   try {
-    const root = rootDirFor(locals.user);
-    rootRelFrom = absToRootRel(resolveInDir(root, path));
-    rootRelTo = absToRootRel(resolveInDir(root, to));
-    await moveEntry(root, path, to);
+    await moveEntry(rootDirFor(locals.user), path, to);
   } catch (e) {
     if (e instanceof InvalidPathError) return json(400, { error: e.message });
     if (e instanceof EntryExistsError) return json(409, { error: e.message });
@@ -46,6 +41,5 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
     throw e;
   }
 
-  await logMove(locals.user!.id, rootRelFrom, rootRelTo);
   return json(200, { ok: true });
 };

@@ -20,7 +20,6 @@ const isAdmin = user.role === "admin";
       {isAdmin && (
         <button class="tab-btn" type="button" data-tab="users">users</button>
       )}
-      <button class="tab-btn" type="button" data-tab="history">history</button>
       <button class="tab-btn" type="button" data-tab="trash">trash</button>
       {isAdmin && (
         <button class="tab-btn" type="button" data-tab="system">system</button>
@@ -156,15 +155,6 @@ const isAdmin = user.role === "admin";
         )
       }
 
-      <section class="tab-panel" id="history-section" data-tab="history" hidden>
-        <h3><span class="rule">──</span> history</h3>
-        <p class="hint">every create, upload, rename, move and delete, in order. reverting undoes everything after that point.</p>
-        <div id="history-list" class="entries-list"></div>
-        <div class="inline" id="history-more-wrap" hidden>
-          <button class="btn subtle" id="history-more" type="button">load more</button>
-        </div>
-      </section>
-
       <section class="tab-panel" id="trash-section" data-tab="trash" hidden>
         <div class="trash-head">
           <h3><span class="rule">──</span> trash</h3>
@@ -196,7 +186,7 @@ const isAdmin = user.role === "admin";
 
 <script>
   import { html, render } from "lit-html";
-  import type { TAuditLogRow as TAuditEntry, TDeleteDetail, TRevertResult } from "../lib/auditLog";
+  import type { TDeleteDetail, TTrashRow } from "../lib/trash";
   import { currentUserId, isAdmin } from "../lib/clientSession";
   import { confirmAction } from "../lib/confirmDialog";
   import { notifyFsChanged } from "../lib/folderActions";
@@ -563,139 +553,12 @@ const isAdmin = user.role === "admin";
     });
   }
 
-  const $historyList = document.getElementById("history-list")!;
-  const $historyMoreWrap = document.getElementById("history-more-wrap")!;
-  const $historyMore = document.getElementById("history-more")!;
-
   const baseName = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
-
-  const describeEntry = (e: TAuditEntry): string => {
-    const detail = e.detail ? JSON.parse(e.detail) : null;
-    switch (e.action) {
-      case "create_folder":
-        return `created folder "/${e.path}"`;
-      case "upload":
-        return `uploaded "${baseName(e.path)}"${detail?.size != null ? ` (${humanSize(detail.size)})` : ""}`;
-      case "move": {
-        const { from, to } = detail as { from: string; to: string };
-        const sameParent = from.split("/").slice(0, -1).join("/") === to.split("/").slice(0, -1).join("/");
-        return sameParent
-          ? `renamed "${baseName(from)}" to "${baseName(to)}"`
-          : `moved "/${from}" to "/${to}"`;
-      }
-      case "delete":
-        return `deleted "/${e.path}"`;
-      case "restore": {
-        const { restoredPath } = detail as { restoredPath: string };
-        return `restored "/${restoredPath}"`;
-      }
-      case "purge":
-        return `permanently deleted "/${e.path}"`;
-    }
-  };
-
-  const canRevert = (e: TAuditEntry): boolean => isAdmin && !e.undoneAt && !e.purgedAt && e.action !== "purge";
-
-  const affectedPaths = (list: TAuditEntry[], ids: number[]): string[][] => {
-    const paths: string[][] = [];
-    for (const e of list) {
-      if (!ids.includes(e.id)) continue;
-      paths.push(e.path.split("/").filter(Boolean));
-      if (e.action === "move" && e.detail) {
-        const { from } = JSON.parse(e.detail) as { from: string };
-        paths.push(from.split("/").filter(Boolean));
-      }
-    }
-    return paths;
-  };
-
-  let historyEntries: TAuditEntry[] = [];
-  let historyHasMore = false;
-  let historyLoaded = false;
-
-  const loadHistory = async (reset: boolean) => {
-    if (reset) {
-      if (!historyLoaded) render(html`<span class="dim">loading...</span>`, $historyList);
-      historyEntries = [];
-    }
-    const beforeId = reset ? undefined : historyEntries.at(-1)?.id;
-    const res = await fetch(beforeId ? `/api/audit?beforeId=${beforeId}` : "/api/audit");
-    if (!res.ok) {
-      render(html`<span class="dim">failed to load history</span>`, $historyList);
-      return;
-    }
-    const { entries, hasMore } = (await res.json()) as { entries: TAuditEntry[]; hasMore: boolean };
-    historyLoaded = true;
-    historyEntries = reset ? entries : [...historyEntries, ...entries];
-    historyHasMore = hasMore;
-    renderHistory();
-  };
-
-  const revertToHere = async (e: TAuditEntry) => {
-    const confirmed = await confirmAction({
-      message: `revert to just after "${describeEntry(e)}"? every action since then will be undone.`,
-      confirmLabel: "revert",
-      danger: true,
-      dontAskAgainKey: "revert-history"
-    });
-    if (!confirmed) return;
-    const res = await fetch("/api/audit", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: e.id })
-    });
-    if (!res.ok) {
-      showToast(await errorMessage(res, "revert failed"), "error");
-      return;
-    }
-    const result = (await res.json()) as TRevertResult;
-    notifyFsChanged(affectedPaths(historyEntries, result.reverted));
-    if (result.failedAt) {
-      showToast(`reverted ${result.reverted.length} action(s), then stopped: ${result.failedAt.error}`, "error");
-    } else {
-      showToast(`reverted ${result.reverted.length} action(s)`, "success");
-    }
-    loadHistory(true);
-    loadTrash();
-  };
-
-  const renderHistory = () => {
-    $historyMoreWrap.hidden = !historyHasMore;
-    if (historyEntries.length === 0) {
-      render(html`<span class="dim">no activity yet</span>`, $historyList);
-      return;
-    }
-    render(
-      html`${historyEntries.map(e => {
-        const settled = e.undoneAt || e.purgedAt;
-        return html`
-          <div class="entry-row ${settled ? "settled" : ""}">
-            <div class="entry-info">
-              <span class="row-name">${describeEntry(e)}</span>
-              <span class="row-role">
-                ${e.username} · ${new Date(e.createdAt * 1000).toLocaleString()}
-                ${e.undoneAt ? html` · <span class="settled-badge">reverted by ${e.undoneByUsername}</span>` : ""}
-                ${e.purgedAt ? html` · <span class="settled-badge">purged by ${e.purgedByUsername}</span>` : ""}
-              </span>
-            </div>
-            ${canRevert(e)
-              ? html`<div class="row-actions">
-                  <button class="mini" title="revert to here" @click=${() => revertToHere(e)}>revert to here</button>
-                </div>`
-              : ""}
-          </div>
-        `;
-      })}`,
-      $historyList
-    );
-  };
-
-  $historyMore.addEventListener("click", () => loadHistory(false));
 
   const $trashList = document.getElementById("trash-list")!;
   const $trashEmpty = document.getElementById("trash-empty") as HTMLButtonElement;
 
-  let trashItems: TAuditEntry[] = [];
+  let trashItems: TTrashRow[] = [];
   let trashLoaded = false;
 
   const loadTrash = async () => {
@@ -705,13 +568,13 @@ const isAdmin = user.role === "admin";
       render(html`<span class="dim">failed to load trash</span>`, $trashList);
       return;
     }
-    const { items } = (await res.json()) as { items: TAuditEntry[] };
+    const { items } = (await res.json()) as { items: TTrashRow[] };
     trashLoaded = true;
     trashItems = items;
     renderTrash();
   };
 
-  const restoreTrashItem = async (e: TAuditEntry) => {
+  const restoreTrashItem = async (e: TTrashRow) => {
     const res = await fetch("/api/trash", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -725,10 +588,9 @@ const isAdmin = user.role === "admin";
     notifyFsChanged([e.path.split("/").filter(Boolean), path.split("/").filter(Boolean)]);
     showToast(`restored to "/${path}"`, "success");
     loadTrash();
-    loadHistory(true);
   };
 
-  const purgeTrashItem = async (e: TAuditEntry) => {
+  const purgeTrashItem = async (e: TTrashRow) => {
     const confirmed = await confirmAction({
       message: `permanently delete "${baseName(e.path)}"? this cannot be undone.`,
       confirmLabel: "delete forever",
@@ -743,7 +605,6 @@ const isAdmin = user.role === "admin";
     }
     showToast(`"${baseName(e.path)}" permanently deleted`, "success");
     loadTrash();
-    loadHistory(true);
   };
 
   $trashEmpty.addEventListener("click", async () => {
@@ -762,7 +623,6 @@ const isAdmin = user.role === "admin";
     const { purged } = (await res.json()) as { purged: number };
     showToast(`emptied trash (${purged} item${purged === 1 ? "" : "s"})`, "success");
     loadTrash();
-    loadHistory(true);
   });
 
   const renderTrash = () => {
@@ -822,7 +682,6 @@ const isAdmin = user.role === "admin";
   window.addEventListener("settingsOpen", () => {
     loadShares();
     loadUsers();
-    loadHistory(true);
     loadTrash();
   });
 </script>
@@ -1126,10 +985,6 @@ const isAdmin = user.role === "admin";
     color: white;
   }
 
-  #settings-dialog .entry-row.settled {
-    opacity: 0.55;
-  }
-
   #settings-dialog .row-avatar {
     width: 26px;
     height: 26px;
@@ -1201,8 +1056,7 @@ const isAdmin = user.role === "admin";
     font-size: 0.85em;
   }
 
-  #settings-dialog .expired-badge,
-  #settings-dialog .settled-badge {
+  #settings-dialog .expired-badge {
     color: #ff6b81;
   }
 

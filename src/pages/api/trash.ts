@@ -1,16 +1,16 @@
 import type { APIRoute } from "astro";
 import {
   listActiveTrash,
-  NotRevertibleError,
   purgeAllTrash,
   purgeTrashEntry,
   restoreFromTrash,
-  scopeAuditRows
-} from "../../lib/auditLog";
+  scopeTrashRows,
+  TrashEntryError
+} from "../../lib/trash";
 import { json, requireAdmin } from "../../lib/http";
 
 export const GET: APIRoute = async ({ locals }) => {
-  const items = scopeAuditRows(await listActiveTrash(), locals.user!.homeDir);
+  const items = scopeTrashRows(await listActiveTrash(), locals.user!.homeDir);
   return json(200, { items });
 };
 
@@ -24,10 +24,10 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   if (typeof id !== "number" || !Number.isInteger(id)) return json(400, { error: "id is required" });
 
   try {
-    const { path } = await restoreFromTrash(locals.user!.id, id);
+    const path = await restoreFromTrash(locals.user!.id, id);
     return json(200, { ok: true, path });
   } catch (e) {
-    if (e instanceof NotRevertibleError) return json(409, { error: e.message });
+    if (e instanceof TrashEntryError) return json(409, { error: e.message });
     throw e;
   }
 };
@@ -48,7 +48,7 @@ export const DELETE: APIRoute = async ({ url, locals }) => {
   try {
     await purgeTrashEntry(locals.user!.id, id);
   } catch (e) {
-    if (e instanceof NotRevertibleError) return json(409, { error: e.message });
+    if (e instanceof TrashEntryError) return json(409, { error: e.message });
     throw e;
   }
   return json(200, { ok: true });

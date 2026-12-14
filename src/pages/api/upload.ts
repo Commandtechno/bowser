@@ -1,8 +1,7 @@
 import type { APIRoute } from "astro";
-import { logUpload } from "../../lib/auditLog";
 import { json } from "../../lib/http";
 import { canWrite } from "../../lib/roles";
-import { absToRootRel, InvalidPathError, resolveInDir, rootDirFor, writeUploadedFile } from "../../lib/media";
+import { InvalidPathError, rootDirFor, writeUploadedFile } from "../../lib/media";
 
 export const PUT: APIRoute = async ({ request, url, locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
@@ -12,11 +11,7 @@ export const PUT: APIRoute = async ({ request, url, locals }) => {
   if (!request.body) return json(400, { error: "missing body" });
 
   try {
-    const root = rootDirFor(locals.user);
-    const { name, size } = await writeUploadedFile(root, path, request.body);
-    const parentRel = path.split("/").filter(Boolean).slice(0, -1).join("/");
-    const rootRelParent = absToRootRel(resolveInDir(root, parentRel));
-    await logUpload(locals.user!.id, rootRelParent ? `${rootRelParent}/${name}` : name, size);
+    const { name } = await writeUploadedFile(rootDirFor(locals.user), path, request.body);
     return json(201, { ok: true, name });
   } catch (e) {
     if (e instanceof InvalidPathError) return json(400, { error: e.message });
