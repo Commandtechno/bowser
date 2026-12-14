@@ -277,8 +277,7 @@ const isAdmin = user.role === "admin";
     const confirmed = await confirmAction({
       message: `revoke the share link for "/${s.path || ""}"?`,
       confirmLabel: "revoke",
-      danger: true,
-      dontAskAgainKey: "revoke-share"
+      danger: true
     });
     if (!confirmed) return;
     const res = await fetch(`/api/shares?token=${encodeURIComponent(s.token)}`, { method: "DELETE" });
@@ -399,8 +398,7 @@ const isAdmin = user.role === "admin";
       const confirmed = await confirmAction({
         message: `delete ${u.username}? this cannot be undone.`,
         confirmLabel: "delete",
-        danger: true,
-        dontAskAgainKey: "delete-user"
+        danger: true
       });
       if (!confirmed) return;
       act(fetch(`/api/users?id=${u.id}`, { method: "DELETE" }), `deleted ${u.username}`);
@@ -544,8 +542,7 @@ const isAdmin = user.role === "admin";
     const confirmed = await confirmAction({
       message: `revert to just after "${describeEntry(e)}"? every action since then will be undone.`,
       confirmLabel: "revert",
-      danger: true,
-      dontAskAgainKey: "revert-history"
+      danger: true
     });
     if (!confirmed) return;
     const res = await fetch("/api/audit", {
@@ -641,8 +638,7 @@ const isAdmin = user.role === "admin";
     const confirmed = await confirmAction({
       message: `permanently delete "${baseName(e.path)}"? this cannot be undone.`,
       confirmLabel: "delete forever",
-      danger: true,
-      dontAskAgainKey: "purge-trash-item"
+      danger: true
     });
     if (!confirmed) return;
     const res = await fetch(`/api/trash?id=${e.id}`, { method: "DELETE" });
@@ -659,8 +655,7 @@ const isAdmin = user.role === "admin";
     const confirmed = await confirmAction({
       message: "permanently delete everything in trash? this cannot be undone.",
       confirmLabel: "empty trash",
-      danger: true,
-      dontAskAgainKey: "empty-trash"
+      danger: true
     });
     if (!confirmed) return;
     const res = await fetch("/api/trash?all=1", { method: "DELETE" });
