@@ -4,10 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const EXPECTED_FAILURES = new Set([
-  "concurrent same-name uploads keep every file",
-  "pages load only existing same-origin assets"
-]);
+const EXPECTED_FAILURES = new Set(["concurrent same-name uploads keep every file"]);
 
 const freePort = () =>
   new Promise(done => {
