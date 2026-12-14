@@ -1,5 +1,4 @@
 ---
-import { PREVIEW_MODES } from "../lib/previewMode";
 import { ACCENT_PRESETS, SYNTAX_THEMES } from "../lib/themes";
 
 const user = Astro.locals.user!;
@@ -50,19 +49,6 @@ const isAdmin = user.role === "admin";
               SYNTAX_THEMES.map(theme => (
                 <option value={theme.id} selected={theme.id === user.syntaxTheme}>
                   {theme.label}
-                </option>
-              ))
-            }
-          </select>
-        </div>
-
-        <div class="row">
-          <label for="preview-mode-select">file previews</label>
-          <select id="preview-mode-select">
-            {
-              PREVIEW_MODES.map(mode => (
-                <option value={mode.id} selected={mode.id === user.previewMode}>
-                  {mode.label}
                 </option>
               ))
             }
@@ -258,12 +244,6 @@ const isAdmin = user.role === "admin";
 
   const $theme = document.getElementById("theme-select") as HTMLSelectElement;
   $theme.addEventListener("change", () => patchMe({ syntaxTheme: $theme.value }));
-
-  const $previewMode = document.getElementById("preview-mode-select") as HTMLSelectElement;
-  $previewMode.addEventListener("change", () => {
-    window.dispatchEvent(new CustomEvent("previewModeChange", { detail: $previewMode.value }));
-    patchMe({ previewMode: $previewMode.value });
-  });
 
   const $avatarFile = document.getElementById("avatar-file") as HTMLInputElement;
   const $avatarPreview = document.getElementById("avatar-preview")!;

@@ -14,9 +14,6 @@ importers:
       '@astrojs/node':
         specifier: ^11.1.8
         version: 11.1.8(astro@7.4.0(@types/node@26.6.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-      '@fancyapps/ui':
-        specifier: ^6.1.15
-        version: 6.1.15
       '@libsql/client':
         specifier: ^0.17.4
         version: 0.17.4
@@ -752,9 +749,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@fancyapps/ui@6.1.15':
-    resolution: {integrity: sha512-J1w/ZLhkXzMSHZ7Bg1iX7GFA/YkH/Ka+r2HIX4pchwu6PNalfyzzgxghhP92CWlbH4ssV8qYPJ/KQcdRW5TVVw==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -3072,8 +3066,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@fancyapps/ui@6.1.15': {}
 
   '@img/colour@1.1.0': {}
 

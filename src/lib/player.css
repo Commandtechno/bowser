@@ -44,7 +44,6 @@ pw-player[mode="video"].pw-hide {
   cursor: none;
 }
 
-.has-html5video .f-html.pw-audio-box,
 [data-pw-box].pw-audio-box {
   width: min(540px, 100%);
   height: auto;

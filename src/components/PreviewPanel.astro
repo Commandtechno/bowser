@@ -4,6 +4,7 @@
     <div class="panel-actions">
       <button id="panel-prev" title="previous (←)" aria-label="previous">‹</button>
       <button id="panel-next" title="next (→)" aria-label="next">›</button>
+      <a id="panel-open" title="open in new tab" aria-label="open in new tab" target="_blank" rel="noopener">↗</a>
       <a id="panel-download" title="download" aria-label="download" download>⬇</a>
       <button id="panel-close" title="close (Esc)" aria-label="close">✕</button>
     </div>
@@ -25,6 +26,7 @@
   const $title = document.getElementById("panel-title")!;
   const $prev = document.getElementById("panel-prev") as HTMLButtonElement;
   const $next = document.getElementById("panel-next") as HTMLButtonElement;
+  const $open = document.getElementById("panel-open") as HTMLAnchorElement;
   const $download = document.getElementById("panel-download") as HTMLAnchorElement;
   const $close = document.getElementById("panel-close")!;
   const $media = document.getElementById("panel-media")!;
@@ -107,6 +109,7 @@
     $title.textContent = file.name;
     $prev.disabled = item.index <= 0;
     $next.disabled = item.index >= item.files.length - 1;
+    $open.href = urls.viewUrl;
     $download.href = urls.fileUrl;
     $download.download = file.name;
 

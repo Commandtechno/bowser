@@ -9,7 +9,6 @@ export type TMediaUrls = {
   viewUrl: string;
   isCode: boolean;
   isPdf: boolean;
-  indirect: boolean;
 };
 
 export const getMediaUrls = (currentPath: string[], file: TFileEntry): TMediaUrls => {
@@ -29,5 +28,5 @@ export const getMediaUrls = (currentPath: string[], file: TFileEntry): TMediaUrl
         ? `/pdf?path=${encodeURIComponent(key)}`
         : fileUrl;
 
-  return { key, kind, fileUrl, thumbUrl, viewUrl, isCode, isPdf, indirect: isRaw || isCode || isPdf };
+  return { key, kind, fileUrl, thumbUrl, viewUrl, isCode, isPdf };
 };

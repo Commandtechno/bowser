@@ -23,28 +23,17 @@
 
 <script>
   import { getCurrentPath } from "../lib/path";
-  import { html, nothing, render } from "lit-html";
+  import { html, render } from "lit-html";
   import { getMediaUrls } from "../lib/mediaUrls";
   import { humanDate, humanSize } from "../lib/format";
   import { closePreview, openPreview, getPreviewItem } from "../lib/previewState";
   import { openContextMenu } from "../lib/contextMenu";
-  import { canWriteClient, initialPreviewMode } from "../lib/clientSession";
+  import { canWriteClient } from "../lib/clientSession";
   import { createFolderInteractive, fileContextMenuItems, folderContextMenuItems } from "../lib/folderActions";
   import { enqueueDrop, enqueueFiles, enqueueFileListWithPaths } from "../lib/uploadQueue";
   import { folderIcon } from "../lib/folderIcon";
   import type { TDirListing, TFileEntry } from "../lib/media";
   import "../lib/player";
-
-  type TFancyboxModule = typeof import("@fancyapps/ui");
-  type TFancybox = TFancyboxModule["Fancybox"];
-
-  let Fancybox: TFancybox | undefined;
-  let fancyboxPromise: Promise<TFancybox> | undefined;
-  const ensureFancybox = (): Promise<TFancybox> =>
-    (fancyboxPromise ??= Promise.all([
-      import("@fancyapps/ui"),
-      import("@fancyapps/ui/dist/fancybox/fancybox.css")
-    ]).then(([mod]) => (Fancybox = mod.Fancybox)));
 
   const $path = document.getElementById("path")!;
   const $explorer = document.getElementById("explorer")!;
@@ -58,7 +47,6 @@
   let sortKey = (localStorage.getItem("explorer:sort") ?? "name") as TSortKey;
   let sortAsc = (localStorage.getItem("explorer:asc") ?? "1") === "1";
   let view = localStorage.getItem("explorer:view") === "list" ? "list" : "grid";
-  let previewMode = initialPreviewMode;
 
   const ZOOM_MIN = 50;
   const ZOOM_MAX = 150;
@@ -123,7 +111,7 @@
     const previewFiles: TFileEntry[] = [];
 
     for (const file of files) {
-      const { key, kind, fileUrl, thumbUrl, viewUrl, isCode, isPdf, indirect } = getMediaUrls(currentPath, file);
+      const { key, kind, fileUrl, thumbUrl, viewUrl } = getMediaUrls(currentPath, file);
 
       if (kind === "unknown") {
         itemEls.push(
@@ -145,11 +133,6 @@
         continue;
       }
 
-      // fancybox can't auto-detect these content types from our api urls - it guesses from
-      // the href, and extensions like .mkv aren't in its own video-type list, so it'd
-      // otherwise fall back to treating the item as an image
-      const fancyboxType = isCode || isPdf ? "iframe" : kind === "audio" || kind === "video" ? "html5video" : nothing;
-
       const previewIndex = previewFiles.length;
       previewFiles.push(file);
 
@@ -157,17 +140,8 @@
         html`<a
           class="item"
           data-key="${key}"
-          data-fancybox="gallery"
           href="${viewUrl}"
-          data-type="${fancyboxType}"
-          data-poster="${kind === "audio" ? thumbUrl : nothing}"
-          data-aspect-ratio="${kind === "audio" ? "1/1" : nothing}"
-          data-width="${kind === "audio" ? "500" : nothing}"
-          data-caption="${file.name}"
-          data-download-src="${indirect ? fileUrl : nothing}"
-          data-download-filename="${indirect ? file.name : nothing}"
           @click=${(e: MouseEvent) => {
-            if (previewMode !== "panel") return;
             e.preventDefault();
             openPreview({ currentPath, files: previewFiles, index: previewIndex });
           }}
@@ -176,15 +150,7 @@
             openContextMenu(e.clientX, e.clientY, fileContextMenuItems(currentPath, file));
           }}
         >
-          <img
-            src="${thumbUrl}"
-            data-src="${viewUrl}"
-            class="thumb"
-            alt="thumbnail"
-            width="120"
-            height="120"
-            loading="lazy"
-          />
+          <img src="${thumbUrl}" class="thumb" alt="thumbnail" width="120" height="120" loading="lazy" />
           <div class="name">${file.name}</div>
           <div class="meta">${humanSize(file.size)}</div>
           <div class="meta">${humanDate(file.mtime)}</div>
@@ -194,31 +160,6 @@
 
     render(itemEls, $explorer);
     syncPreviewHighlight();
-
-    if (previewMode === "panel") {
-      Fancybox?.unbind("#explorer > [data-fancybox]");
-      return;
-    }
-
-    void ensureFancybox().then(FancyboxRef => {
-      if (previewMode === "panel") return;
-      FancyboxRef.unbind("#explorer > [data-fancybox]");
-      FancyboxRef.bind("#explorer > [data-fancybox]", {
-        Hash: false,
-        Carousel: {
-          Toolbar: {
-            display: {
-              left: ["infobar"],
-              middle: [],
-              right: ["download", "iterateZoom", "slideshow", "fullscreen", "thumbs", "close"]
-            }
-          },
-          Video: {
-            html5videoTpl: '<pw-player class="f-html5video" data-src="{{src}}" data-poster="{{poster}}"></pw-player>'
-          }
-        }
-      });
-    });
   };
 
   const onUpdate = async () => {
@@ -377,12 +318,6 @@
 
   $zoom.addEventListener("input", () => setZoom(snapZoom(Number($zoom.value))));
   $zoom.addEventListener("dblclick", () => setZoom(ZOOM_DEFAULT));
-
-  window.addEventListener("previewModeChange", (e: Event) => {
-    previewMode = (e as CustomEvent<string>).detail === "panel" ? "panel" : "lightbox";
-    closePreview();
-    renderExplorer();
-  });
 
   const keyOf = (item: { currentPath: string[]; files: TFileEntry[]; index: number }): string =>
     [...item.currentPath, item.files[item.index].name].join("/");
@@ -573,17 +508,6 @@
     width: calc(120px * var(--zoom, 0.75));
     height: calc(120px * var(--zoom, 0.75));
     object-fit: contain;
-  }
-
-  .fancybox__slide.has-iframe {
-    padding: 32px 48px;
-  }
-
-  .fancybox__slide.has-iframe .f-html {
-    padding: 0;
-    background: #24292e;
-    border-radius: 6px;
-    overflow: hidden;
   }
 
   #explorer .meta {

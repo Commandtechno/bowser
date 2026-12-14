@@ -9,7 +9,6 @@ import {
 } from "../../lib/auth";
 import { json } from "../../lib/http";
 import { getPasswordHash, updateUser } from "../../lib/users";
-import { isPreviewMode } from "../../lib/previewMode";
 import { isSyntaxTheme } from "../../lib/themes";
 
 export const GET: APIRoute = async ({ locals }) => json(200, { user: locals.user });
@@ -19,10 +18,9 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   const body: unknown = await request.json().catch(() => undefined);
   if (body === undefined) return json(400, { error: "invalid request" });
-  const { accentColor, syntaxTheme, previewMode, currentPassword, newPassword } = (body ?? {}) as {
+  const { accentColor, syntaxTheme, currentPassword, newPassword } = (body ?? {}) as {
     accentColor?: unknown;
     syntaxTheme?: unknown;
-    previewMode?: unknown;
     currentPassword?: unknown;
     newPassword?: unknown;
   };
@@ -36,11 +34,6 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   if (syntaxTheme !== undefined) {
     if (!isSyntaxTheme(syntaxTheme)) return json(400, { error: "unknown syntax theme" });
     await updateUser(user.id, { syntaxTheme });
-  }
-
-  if (previewMode !== undefined) {
-    if (!isPreviewMode(previewMode)) return json(400, { error: "unknown preview mode" });
-    await updateUser(user.id, { previewMode });
   }
 
   if (newPassword !== undefined) {

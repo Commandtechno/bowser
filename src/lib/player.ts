@@ -222,7 +222,7 @@ class PwPlayer extends HTMLElement {
   }
 
   private sizeBox() {
-    const box = this.closest<HTMLElement>(".f-html, [data-pw-box]");
+    const box = this.closest<HTMLElement>("[data-pw-box]");
     if (!box) return;
 
     if (this.getAttribute("mode") === "audio") {
@@ -235,17 +235,6 @@ class PwPlayer extends HTMLElement {
     const videoWidth = this.fallback ? this.canvas!.width : this.video.videoWidth;
     const videoHeight = this.fallback ? this.canvas!.height : this.video.videoHeight;
     box.style.aspectRatio = `${videoWidth} / ${videoHeight}`;
-
-    if (box.hasAttribute("data-pw-box")) {
-      box.style.width = "";
-      box.style.height = "";
-      return;
-    }
-
-    const rect = box.getBoundingClientRect();
-    const heightConstrained = videoWidth / videoHeight < (rect.width || 1) / (rect.height || 1);
-    box.style.width = heightConstrained ? "auto" : "";
-    box.style.height = heightConstrained ? "" : "auto";
   }
 
   private async initFallback() {
@@ -655,13 +644,8 @@ class PwPlayer extends HTMLElement {
     }, 2500);
   }
 
-  private isActive(): boolean {
-    const slide = this.closest(".fancybox__slide");
-    return slide ? slide.classList.contains("is-selected") : true;
-  }
-
   private handleKey(e: KeyboardEvent) {
-    if (!this.isActive() || e.target instanceof HTMLInputElement) return;
+    if (e.target instanceof HTMLInputElement) return;
 
     const currentVolume = this.fallback ? this.volume : this.video.volume;
     const actions: Record<string, () => void> = {
@@ -680,7 +664,6 @@ class PwPlayer extends HTMLElement {
     const action = actions[e.key];
     if (!action) return;
 
-    // fancybox binds arrow keys to slide navigation - the player wins while it's shown
     e.preventDefault();
     e.stopImmediatePropagation();
     action();

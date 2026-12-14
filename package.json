@@ -14,7 +14,6 @@
   "dependencies": {
     "@astrojs/check": "^0.9.10",
     "@astrojs/node": "^11.1.8",
-    "@fancyapps/ui": "^6.1.15",
     "@libsql/client": "^0.17.4",
     "@mediabunny/ac3": "^1.61.6",
     "@mediabunny/prores": "^1.61.6",
