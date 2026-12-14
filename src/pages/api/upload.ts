@@ -1,8 +1,9 @@
 import type { APIRoute } from "astro";
+import { basename } from "node:path";
 import { logUpload } from "../../lib/auditLog";
 import { json } from "../../lib/http";
 import { canWrite } from "../../lib/roles";
-import { absToRootRel, InvalidPathError, resolveInDir, rootDirFor, writeUploadedFile } from "../../lib/media";
+import { absToRootRel, InvalidPathError, rootDirFor, writeUploadedFile } from "../../lib/media";
 
 export const PUT: APIRoute = async ({ request, url, locals }) => {
   if (!canWrite(locals.user!)) return json(403, { error: "read-only account" });
@@ -12,12 +13,9 @@ export const PUT: APIRoute = async ({ request, url, locals }) => {
   if (!request.body) return json(400, { error: "missing body" });
 
   try {
-    const root = rootDirFor(locals.user);
-    const { name, size } = await writeUploadedFile(root, path, request.body);
-    const parentRel = path.split("/").filter(Boolean).slice(0, -1).join("/");
-    const rootRelParent = absToRootRel(resolveInDir(root, parentRel));
-    await logUpload(locals.user!.id, rootRelParent ? `${rootRelParent}/${name}` : name, size);
-    return json(201, { ok: true, name });
+    const { path: destPath, size } = await writeUploadedFile(rootDirFor(locals.user), path, request.body);
+    await logUpload(locals.user!.id, absToRootRel(destPath), size);
+    return json(201, { ok: true, name: basename(destPath) });
   } catch (e) {
     if (e instanceof InvalidPathError) return json(400, { error: e.message });
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return json(404, { error: "parent folder not found" });

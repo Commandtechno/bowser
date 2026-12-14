@@ -1,4 +1,4 @@
-export type TUploadStatus = "queued" | "uploading" | "retrying" | "done" | "error" | "cancelled";
+export type TUploadStatus = "queued" | "uploading" | "done" | "error" | "cancelled";
 
 export type TUploadItem = {
   id: number;
@@ -8,21 +8,16 @@ export type TUploadItem = {
   loaded: number;
   size: number;
   error?: string;
-  attempt: number;
 };
 
 type TDroppedEntry = { file: File; dirSegs: string[] };
 
 const MAX_CONCURRENT = 4;
-const MAX_ATTEMPTS = 3;
-const RETRY_DELAY_MS = [600, 2000];
 
 let items: TUploadItem[] = [];
 let nextId = 1;
 let activeCount = 0;
 const xhrs = new Map<number, XMLHttpRequest>();
-
-const claimedNames = new Map<string, Set<string>>();
 
 type TListener = () => void;
 const listeners = new Set<TListener>();
@@ -44,8 +39,7 @@ export const subscribe = (fn: TListener): (() => void) => {
 
 export const getItems = (): TUploadItem[] => items;
 
-const isSettled = (status: TUploadStatus): boolean =>
-  status !== "queued" && status !== "uploading" && status !== "retrying";
+const isSettled = (status: TUploadStatus): boolean => status !== "queued" && status !== "uploading";
 
 const dirtyParents = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -58,23 +52,6 @@ const scheduleFlush = (): void => {
     dirtyParents.clear();
     window.dispatchEvent(new CustomEvent<{ parents: string[] }>("fsChanged", { detail: { parents } }));
   }, 200);
-};
-
-const claimName = (dirKey: string, baseName: string): string => {
-  let claimed = claimedNames.get(dirKey);
-  if (!claimed) {
-    claimed = new Set();
-    claimedNames.set(dirKey, claimed);
-  }
-
-  const dot = baseName.lastIndexOf(".");
-  const stem = dot > 0 ? baseName.slice(0, dot) : baseName;
-  const ext = dot > 0 ? baseName.slice(dot) : "";
-
-  let name = baseName;
-  for (let n = 2; claimed.has(name); n++) name = `${stem} (${n})${ext}`;
-  claimed.add(name);
-  return name;
 };
 
 const pump = (): void => {
@@ -106,7 +83,6 @@ const settle = (item: TUploadItem, status: "done" | "error" | "cancelled", error
 
 const start = (item: TUploadItem): void => {
   item.status = "uploading";
-  item.attempt++;
   activeCount++;
   notify();
 
@@ -126,49 +102,26 @@ const start = (item: TUploadItem): void => {
       settle(item, "done");
       return;
     }
-    retryOrFail(item, parseError(xhr));
+    settle(item, "error", parseError(xhr));
   };
 
-  xhr.onerror = () => retryOrFail(item, "network error");
+  xhr.onerror = () => settle(item, "error", "network error");
   xhr.onabort = () => settle(item, "cancelled");
 
   xhr.send(item.file);
-};
-
-const retryOrFail = (item: TUploadItem, error: string): void => {
-  xhrs.delete(item.id);
-  if (item.attempt < MAX_ATTEMPTS) {
-    activeCount--;
-    item.status = "retrying";
-    item.loaded = 0;
-    notify();
-    setTimeout(() => {
-      if (item.status !== "retrying") return;
-      item.status = "queued";
-      notify();
-      pump();
-    }, RETRY_DELAY_MS[item.attempt - 1] ?? 2000);
-    pump();
-    return;
-  }
-  settle(item, "error", error);
 };
 
 const enqueue = (targetDir: string[], entries: TDroppedEntry[]): void => {
   if (entries.length === 0) return;
 
   for (const { file, dirSegs } of entries) {
-    const dirParts = [...targetDir, ...dirSegs];
-    const dirKey = dirParts.join("/");
-    const name = claimName(dirKey, file.name);
     items.push({
       id: nextId++,
       file,
-      relPath: [...dirParts, name].join("/"),
+      relPath: [...targetDir, ...dirSegs, file.name].join("/"),
       status: "queued",
       loaded: 0,
-      size: file.size,
-      attempt: 0
+      size: file.size
     });
   }
 
@@ -251,7 +204,7 @@ export const cancelItem = (id: number): void => {
     xhrs.get(id)?.abort();
     return;
   }
-  if (item.status === "queued" || item.status === "retrying") {
+  if (item.status === "queued") {
     item.status = "cancelled";
     notify();
   }
@@ -260,7 +213,7 @@ export const cancelItem = (id: number): void => {
 export const retryItem = (id: number): void => {
   const item = items.find(it => it.id === id);
   if (!item || item.status !== "error") return;
-  item.attempt = 0;
+  item.loaded = 0;
   item.status = "queued";
   item.error = undefined;
   notify();
