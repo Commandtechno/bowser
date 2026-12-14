@@ -77,7 +77,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         margin: 0;
         padding: 16px 20px;
         overflow: auto;
-        font-family: "Space Mono", monospace;
+        font-family: monospace;
         font-size: 13px;
         line-height: 1.5;
         tab-size: 4;
