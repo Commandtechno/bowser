@@ -1,5 +1,6 @@
 services:
   bowser:
+    image: ghcr.io/commandtechno/bowser:latest
     build: .
     ports:
       - "${APP_PORT:-8888}:8888"
