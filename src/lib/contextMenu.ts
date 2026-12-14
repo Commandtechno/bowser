@@ -1,6 +1,5 @@
 export type TContextMenuItem =
   | { type: "action"; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; title?: string }
-  | { type: "submenu"; label: string; loadItems: () => Promise<TContextMenuItem[]> }
   | { type: "separator" };
 
 let closeCurrent: (() => void) | null = null;
@@ -17,10 +16,6 @@ export const openContextMenu = (x: number, y: number, items: TContextMenuItem[])
         parent.appendChild(document.createElement("div")).className = "ctx-menu-sep";
         continue;
       }
-      if (item.type === "submenu") {
-        parent.appendChild(renderSubmenu(item));
-        continue;
-      }
       const btn = document.createElement("button");
       btn.className = "ctx-menu-item" + (item.danger ? " danger" : "");
       btn.textContent = item.label;
@@ -32,43 +27,6 @@ export const openContextMenu = (x: number, y: number, items: TContextMenuItem[])
       });
       parent.appendChild(btn);
     }
-  };
-
-  const renderSubmenu = (item: Extract<TContextMenuItem, { type: "submenu" }>): HTMLElement => {
-    const row = document.createElement("div");
-    row.className = "ctx-menu-sub";
-    const btn = row.appendChild(document.createElement("button"));
-    btn.className = "ctx-menu-item";
-    btn.textContent = item.label;
-    btn.setAttribute("aria-haspopup", "menu");
-    const sub = row.appendChild(document.createElement("div"));
-    sub.className = "ctx-menu";
-    sub.hidden = true;
-
-    const place = () => {
-      const rowRect = row.getBoundingClientRect();
-      const subRect = sub.getBoundingClientRect();
-      const fitsRight = rowRect.right + subRect.width <= window.innerWidth - 8;
-      sub.style.left = `${fitsRight ? rowRect.right : rowRect.left - subRect.width}px`;
-      sub.style.top = `${Math.max(8, Math.min(rowRect.top - 5, window.innerHeight - subRect.height - 8))}px`;
-    };
-
-    let loading: Promise<void> | null = null;
-    const open = () => {
-      sub.hidden = false;
-      place();
-      loading ??= (async () => {
-        renderItems(sub, [{ type: "action", label: "loading…", disabled: true, onClick: () => {} }]);
-        const items = await item.loadItems();
-        sub.replaceChildren();
-        renderItems(sub, items);
-        place();
-      })();
-    };
-    row.addEventListener("mouseenter", open);
-    btn.addEventListener("click", open);
-    row.addEventListener("mouseleave", () => (sub.hidden = true));
-    return row;
   };
 
   renderItems(menu, items);

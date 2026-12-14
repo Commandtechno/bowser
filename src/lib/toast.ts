@@ -8,7 +8,7 @@ const ensureContainer = (): HTMLDivElement => {
   return container;
 };
 
-const addToast = (message: string, kind: "info" | "success" | "error") => {
+export const showToast = (message: string, kind: "info" | "success" | "error" = "info"): void => {
   const root = ensureContainer();
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
@@ -16,23 +16,8 @@ const addToast = (message: string, kind: "info" | "success" | "error") => {
   root.appendChild(el);
 
   requestAnimationFrame(() => el.classList.add("show"));
-  const dismiss = () => {
+  setTimeout(() => {
     el.classList.remove("show");
     setTimeout(() => el.remove(), 200);
-  };
-  return { el, dismiss };
-};
-
-export const showToast = (message: string, kind: "info" | "success" | "error" = "info"): void => {
-  setTimeout(addToast(message, kind).dismiss, 3500);
-};
-
-export const showProgressToast = (message: string) => {
-  const { el, dismiss } = addToast(message, "info");
-  const bar = el.appendChild(document.createElement("div"));
-  bar.className = "upload-bar small";
-  const fill = bar.appendChild(document.createElement("div"));
-  fill.className = "upload-bar-fill";
-  fill.style.width = "0%";
-  return { update: (fraction: number) => (fill.style.width = `${Math.round(fraction * 100)}%`), dismiss };
+  }, 3500);
 };
