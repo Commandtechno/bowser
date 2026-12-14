@@ -3,7 +3,6 @@ import { open, stat } from "node:fs/promises";
 import { codeToHtml } from "shiki";
 import { InvalidPathError, resolveInDir, rootDirFor } from "../../lib/media";
 import { classifyMedia, codeLangOf } from "../../lib/mediaKind";
-import { isSyntaxTheme } from "../../lib/themes";
 
 const MAX_HIGHLIGHT_BYTES = 512 * 1024;
 
@@ -43,8 +42,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     await handle.close();
   }
 
-  const userTheme = locals.user?.syntaxTheme;
-  const theme = isSyntaxTheme(userTheme) ? userTheme : "github-dark";
+  const theme = "github-dark";
 
   let highlighted: string;
   try {

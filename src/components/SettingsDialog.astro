@@ -1,6 +1,6 @@
 ---
 import { PREVIEW_MODES } from "../lib/previewMode";
-import { ACCENT_PRESETS, SYNTAX_THEMES } from "../lib/themes";
+import { ACCENT_PRESETS } from "../lib/themes";
 
 const user = Astro.locals.user!;
 const isAdmin = user.role === "admin";
@@ -41,19 +41,6 @@ const isAdmin = user.role === "admin";
               ))
             }
           </div>
-        </div>
-
-        <div class="row">
-          <label for="theme-select">syntax highlighting</label>
-          <select id="theme-select">
-            {
-              SYNTAX_THEMES.map(theme => (
-                <option value={theme.id} selected={theme.id === user.syntaxTheme}>
-                  {theme.label}
-                </option>
-              ))
-            }
-          </select>
         </div>
 
         <div class="row">
@@ -255,9 +242,6 @@ const isAdmin = user.role === "admin";
       saveAccent(color);
     });
   }
-
-  const $theme = document.getElementById("theme-select") as HTMLSelectElement;
-  $theme.addEventListener("change", () => patchMe({ syntaxTheme: $theme.value }));
 
   const $previewMode = document.getElementById("preview-mode-select") as HTMLSelectElement;
   $previewMode.addEventListener("change", () => {
