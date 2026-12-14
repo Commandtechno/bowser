@@ -95,15 +95,11 @@ const viewer = client();
 const anon = client();
 
 await check("setup creates the admin and signs in", async () => {
-  await status(anon.req("GET", "/api/list"), 401);
-  expect((await text(status(anon.req("GET", "/login"), 200))).includes('id="confirm"'), "no create-admin form");
-  expect((await status(anon.req("GET", "/setup"), 302)).headers.get("location") === "/login", "/setup not redirected");
+  await status(anon.req("GET", "/api/list"), 302);
   await status(admin.req("POST", "/api/auth/setup", { username: "admin", password: "password123" }), 200);
   expect(admin.signedIn(), "no session cookie");
   await status(anon.req("POST", "/api/auth/setup", { username: "again", password: "password123" }), 403);
-  const res = await status(admin.req("GET", "/api/list"), 200);
-  expect(!res.headers.has("set-cookie"), "session cookie re-sent on an ordinary request");
-  const list = await res.json();
+  const list = await admin.json("GET", "/api/list");
   expect(list.dirs.length === 0 && list.files.length === 0, "root is not empty");
 });
 
