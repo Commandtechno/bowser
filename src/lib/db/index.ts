@@ -5,8 +5,9 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import * as schema from "./schema";
 
-// process.env so the docker compose `environment:` block takes effect at runtime
-const DB_PATH = resolve(process.env.DB_PATH || "./data/app.db");
+// process.env first so the docker compose `environment:` block takes effect at runtime -
+// import.meta.env is the only place `astro dev` loads .env into
+const DB_PATH = resolve(process.env.DB_PATH || import.meta.env.DB_PATH || "./data/app.db");
 mkdirSync(dirname(DB_PATH), { recursive: true });
 
 const client = createClient({ url: `file:${DB_PATH}` });

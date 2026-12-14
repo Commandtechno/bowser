@@ -5,10 +5,10 @@ import { join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-// process.env (not import.meta.env): these must be resolved at runtime so the docker
-// compose `environment:` block takes effect - import.meta.env is inlined at build time
-export const ROOT_DIR = resolve(process.env.ROOT_DIR || "./files");
-export const THUMBS_DIR = resolve(process.env.THUMBS_DIR || "./.thumbs");
+// process.env first so the docker compose `environment:` block takes effect at runtime -
+// import.meta.env is inlined at build time, but is the only place `astro dev` loads .env into
+export const ROOT_DIR = resolve(process.env.ROOT_DIR || import.meta.env.ROOT_DIR || "./files");
+export const THUMBS_DIR = resolve(process.env.THUMBS_DIR || import.meta.env.THUMBS_DIR || "./.thumbs");
 
 // OS bookkeeping dirs that show up at the root of a drive linked/mounted into ROOT_DIR
 // (e.g. files/G -> G:\) - not dot-prefixed, so listDir hides them explicitly
