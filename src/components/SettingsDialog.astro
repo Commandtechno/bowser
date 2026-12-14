@@ -116,10 +116,6 @@ const isAdmin = user.role === "admin";
       <section class="tab-panel" id="shares-section" data-tab="shares" hidden>
         <h3><span class="rule">──</span> share links</h3>
 
-        <label class="check show-expired">
-          <input type="checkbox" id="shares-show-expired" /> show expired
-        </label>
-
         <div id="shares-list" class="entries-list"></div>
       </section>
 
@@ -183,7 +179,6 @@ const isAdmin = user.role === "admin";
   import { errorMessage } from "../lib/http";
   import { ROLES, type TRole } from "../lib/roles";
   import type { TShareLink as TShareEntry } from "../lib/shareLinks";
-  import { nowS } from "../lib/time";
   import { showToast } from "../lib/toast";
   import type { TUser as TUserEntry } from "../lib/users";
 
@@ -307,15 +302,12 @@ const isAdmin = user.role === "admin";
   });
 
   const $sharesList = document.getElementById("shares-list")!;
-  const $showExpired = document.getElementById("shares-show-expired") as HTMLInputElement;
-
-  const isExpired = (s: TShareEntry) => s.expiresAt <= nowS();
   const shareUrl = (token: string) => `${location.origin}/share?token=${token}`;
 
   let sharesLoaded = false;
   const loadShares = async () => {
     if (!sharesLoaded) render(html`<span class="dim">loading...</span>`, $sharesList);
-    const res = await fetch(`/api/shares?includeExpired=${$showExpired.checked ? "1" : "0"}`);
+    const res = await fetch("/api/shares");
     if (!res.ok) {
       render(html`<span class="dim">failed to load share links</span>`, $sharesList);
       return;
@@ -351,26 +343,23 @@ const isAdmin = user.role === "admin";
 
   const renderShares = (shares: TShareEntry[]) => {
     if (shares.length === 0) {
-      render(html`<span class="dim">no share links${$showExpired.checked ? "" : " (excluding expired)"}</span>`, $sharesList);
+      render(html`<span class="dim">no share links</span>`, $sharesList);
       return;
     }
     render(
       html`${shares.map(s => {
-        const expired = isExpired(s);
         const canRevoke = s.createdBy === currentUserId || isAdmin;
         return html`
           <div class="entry-row">
             <div class="entry-info">
               <span class="row-name" title=${`/${s.path}`}>/${s.path || "(root)"}</span>
               <span class="row-role"
-                >shared by ${s.createdByUsername} · ${new Date(s.createdAt * 1000).toLocaleDateString()} ·
-                ${expired
-                  ? html`<span class="expired-badge">expired</span>`
-                  : `expires ${new Date(s.expiresAt * 1000).toLocaleString()}`}</span
+                >shared by ${s.createdByUsername} · ${new Date(s.createdAt * 1000).toLocaleDateString()} · expires
+                ${new Date(s.expiresAt * 1000).toLocaleString()}</span
               >
             </div>
             <div class="row-actions">
-              ${!expired ? html`<button class="mini" title="copy link" @click=${() => copyShare(s)}>copy link</button>` : ""}
+              <button class="mini" title="copy link" @click=${() => copyShare(s)}>copy link</button>
               ${canRevoke
                 ? html`<button class="mini danger" title="revoke" @click=${() => revokeShare(s)}>revoke</button>`
                 : ""}
@@ -382,7 +371,6 @@ const isAdmin = user.role === "admin";
     );
   };
 
-  $showExpired.addEventListener("change", loadShares);
   window.addEventListener("shareLinksChanged", loadShares);
 
   const $usersList = document.getElementById("users-list");
@@ -1049,10 +1037,6 @@ const isAdmin = user.role === "admin";
     margin: 0;
   }
 
-  .show-expired {
-    margin: 4px 0 10px;
-  }
-
   @media screen and (max-width: 600px) {
     .settings-body {
       flex-direction: column;
@@ -1157,7 +1141,6 @@ const isAdmin = user.role === "admin";
     font-size: 0.85em;
   }
 
-  #settings-dialog .expired-badge,
   #settings-dialog .settled-badge {
     color: #ff6b81;
   }
