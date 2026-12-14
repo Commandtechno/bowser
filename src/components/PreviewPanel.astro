@@ -20,7 +20,6 @@
   import type { TFileEntry } from "../lib/media";
   import type { TMetaField } from "../lib/meta";
   import { closePreview, getPreviewItem, stepPreview } from "../lib/previewState";
-  import "../lib/player";
 
   const $panel = document.getElementById("preview-panel")!;
   const $title = document.getElementById("panel-title")!;
@@ -34,14 +33,24 @@
 
   let metaRequestId = 0;
 
+  const showUnplayable = (e: Event) => {
+    if (!$media.contains(e.target as Node)) return;
+    render(html`<div class="unplayable">this browser can't play this file - download it with ⬇</div>`, $media);
+  };
+
   const renderMedia = (urls: TMediaUrls, fileName: string) => {
     render(nothing, $media);
 
-    if (urls.kind === "video" || urls.kind === "audio") {
+    if (urls.kind === "video") {
       render(
-        html`<div class="pw-box" data-pw-box>
-          <pw-player data-src=${urls.viewUrl} data-poster=${urls.kind === "audio" ? urls.thumbUrl : nothing}
-          ></pw-player>
+        html`<video controls preload="metadata" src=${urls.viewUrl} @error=${showUnplayable}></video>`,
+        $media
+      );
+    } else if (urls.kind === "audio") {
+      render(
+        html`<div class="audio-box">
+          <img src=${urls.thumbUrl} alt="" />
+          <audio controls preload="metadata" src=${urls.viewUrl} @error=${showUnplayable}></audio>
         </div>`,
         $media
       );
@@ -122,8 +131,8 @@
   $next.addEventListener("click", () => stepPreview(1));
 
   const isPlayerEngaged = (): boolean => {
-    const player = $media.querySelector("pw-player");
-    return !!player && (document.fullscreenElement === player || player.contains(document.activeElement));
+    const player = $media.querySelector("video, audio");
+    return !!player && (document.fullscreenElement === player || document.activeElement === player);
   };
 
   document.addEventListener(
@@ -274,14 +283,33 @@
     background: #24292e;
   }
 
-  #preview-panel .panel-media .pw-box:not(.pw-audio-box) {
+  #preview-panel .panel-media video {
     width: 100%;
     max-height: var(--panel-media-cap);
-    aspect-ratio: 16 / 9;
+    background: black;
   }
 
-  #preview-panel .panel-media:has(.pw-box.pw-audio-box) {
+  #preview-panel .panel-media .audio-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
     padding: 12px;
+  }
+
+  #preview-panel .panel-media .audio-box img {
+    max-height: calc(var(--panel-media-cap) - 90px);
+  }
+
+  #preview-panel .panel-media audio {
+    width: 100%;
+  }
+
+  #preview-panel .panel-media .unplayable {
+    padding: 24px 12px;
+    color: darkgray;
+    font-size: 13px;
   }
 
   #preview-panel .meta-basics {
